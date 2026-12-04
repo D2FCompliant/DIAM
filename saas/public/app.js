@@ -15,21 +15,41 @@ function renderControlNavigation(){
  $('controlPosition').textContent=index<0?'Choisir un contrôle':`Contrôle ${index+1} sur ${state.chain.length}`;
  $('controlProgress').textContent=`${state.chain.filter(q=>q.reponse_statut&&q.reponse_statut!=='NOT_STARTED').length} réponses renseignées sur ${state.chain.length}`;
  $('controlJump').innerHTML=state.chain.map((q,i)=>`<option value="${i}">${escapeHtml(q.reference)} — ${escapeHtml(q.question)}</option>`).join('');$('controlJump').value=String(index);
- for(const id of ['controlPrevious','controlNext','controlJump','controlList','controlSaveNext','saveAnswer','saveFinding','closeFinding','uploadEvidence'])$(id).disabled=controlBusy||index<0;
+ for(const id of ['controlPrevious','controlNext','controlJump','controlList','controlSaveNext','saveAnswer','saveFinding','closeFinding','uploadEvidence','analyzeControlGap','useControlGapProposal'])if($(id))$(id).disabled=controlBusy||index<0;
  for(const id of ['draftControlAnalysis','draftFinding','attachControlDocument','existingControlDocument'])if($(id))$(id).disabled=controlBusy||index<0;
  for(const id of [...answerFields,...findingFields,'findingStatus','evidenceFile'])$(id).disabled=controlBusy;
  $('controlPrevious').disabled=controlBusy||index<=0;$('controlNext').disabled=controlBusy||index<0||index>=state.chain.length-1;
- $('controlSaveNext').textContent=index===state.chain.length-1?'Enregistrer ce dernier contrôle':'Enregistrer et suivant →';
+ $('controlSaveNext').textContent = 'Enregistrer et aller au prochain point à traiter';
 }
 async function controlAction(fn){if(controlBusy)return;controlBusy=true;renderControlNavigation();try{await run(fn,'actionStatus');}finally{controlBusy=false;renderControlNavigation();}}
-async function saveAndNextControl(){const id=state.selected?.question_id;if($('evidenceFile').files?.length)throw Error('Verse la preuve choisie avant de passer au contrôle suivant.');if(snapshot(findingFields)!==findingBaseline&&!$('findingSummary').value.trim())throw Error('Renseigne la synthèse du constat avant de l’enregistrer.');await saveAnswer();if(snapshot(findingFields)!==findingBaseline)await saveFinding();if($('findingStatus').value!==treatmentBaseline)await updateFindingStatus();const index=state.chain.findIndex(q=>q.question_id===id);if(index<state.chain.length-1)selectQuestion(index+1,true);else setStatus('Dernier contrôle enregistré. La revue de la mission reste à effectuer.','success','actionStatus');}
+async function saveAndNextControl() {
+  const id = state.selected?.question_id;
+  if ($('evidenceFile').files?.length) throw Error('Verse la preuve choisie avant de passer au contrôle suivant.');
+  if (snapshot(findingFields) !== findingBaseline && !$('findingSummary').value.trim()) {
+    throw Error('Renseigne la synthèse du constat avant de l’enregistrer.');
+  }
+  await saveAnswer();
+  if (snapshot(findingFields) !== findingBaseline) await saveFinding();
+  if ($('findingStatus').value !== treatmentBaseline) await updateFindingStatus();
+  const index = state.chain.findIndex(q => q.question_id === id);
+  const next = nextAuditControl(state.chain, index);
+  if (next >= 0) {
+    selectQuestion(next, true);
+    setStatus('Contrôle précédent enregistré.', 'success');
+  } else {
+    setStatus('Contrôle enregistré. La revue de la mission reste à effectuer.', 'success');
+  }
+}
 import {bindProgramBuilder} from './program-builder.mjs';
 import {sameClientIdentity} from './client-identity.mjs';
 import {bindAuditPreparation} from './audit-preparation-ui.mjs';
 let auditPreparation;
 let dossierWorkspace;
 import {bindReferenceLibrary} from './reference-library-ui.mjs';
-import {bindGuide} from './audit-guide.mjs';
+import {auditControlReason, bindGuide, nextAuditControl} from './audit-guide.mjs';
+import {extractVerifiedText} from './document-text.mjs';
+import {controlGapProposal} from './documentary-review.mjs';
+import {proposalHtml, proposalText} from './audit-proposal.mjs';
 import {bindNormativeRubrics} from './normative-rubrics-ui.mjs';
 let auditGuide;
 let normativeWorkspace;
@@ -50,10 +70,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.15.1",
-  release: "Évaluation normative par rubrique et matrice de couverture",
+  version: "1.16.0",
+  release: "Conduite de mission par contrôle",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.15.1",
+  buildCommit: "local-v1.16.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -217,7 +237,7 @@ async function init() {
     } else {
       await loadMissions();
       if (boot.auth?.full_access) await loadAuditorAdmin();
-      if(navigationEpoch===initialNavigationEpoch) await auditGuide.open();
+      if (navigationEpoch === initialNavigationEpoch) openConduct();
     }
   } catch (e) {
     showInitializationFailure(e);
@@ -234,15 +254,14 @@ function bindEvents() {
   for (const tab of document.querySelectorAll("[data-tab]")) {
     tab.onclick = () => showTab(tab.dataset.tab);
   }
+  for (const button of document.querySelectorAll('#auditSubmenu button')) {
+    button.addEventListener('click', () => { $('auditSubmenu').open = false; });
+  }
   $("createMission").onclick = () => run(createMission, "createStatus");
   $("topNewMission").onclick = () => prepareNewMission({ blank: true });
-  $("topCreateMission").onclick = () => run(createMissionFromTopBar, "createStatus");
-  $("topSaveMission").onclick = () => run(updateMissionProfile, "createStatus");
-  $("topOpenMission").onclick = () => run(openSelectedMissionFromTopBar, "createStatus");
-  $("topGlobalLibrary").onclick = () => showTab("admin");
-  $("topMissionDocuments").onclick = () => run(prepareMissionDocuments, "createStatus");
   $("topDgfipFile").onclick = () => run(prepareDgfipAnalysis, "createStatus");
-  $("topReport").onclick = () => run(generateReport, "createStatus");
+  $("topReport").onclick = () => showTab("report");
+  $("openGuide").onclick = () => openConduct();
   $("updateMissionProfile").onclick = () => run(updateMissionProfile, "createStatus");
   $("prepareDgfipAnalysis").onclick = () => run(prepareDgfipAnalysis, "createStatus");
   $("adminPrepareCustomAudit").onclick = () => prepareCustomAuditFromAdmin();
@@ -264,22 +283,27 @@ function bindEvents() {
   $("saveFinding").onclick = () => controlAction(saveFinding);
   $("closeFinding").onclick = () => controlAction(updateFindingStatus);
   $("uploadEvidence").onclick = () => controlAction(uploadEvidence);
+  $("analyzeControlGap").onclick = () => controlAction(analyzeControlGap);
+  $("useControlGapProposal").onclick = () => controlAction(applyControlGapProposal);
+  $("auditorAnalysis").addEventListener("input", clearControlGapProposal);
   $('controlPrevious').onclick=()=>selectQuestion(state.chain.findIndex(q=>q.question_id===state.selected?.question_id)-1);
   $('controlNext').onclick=()=>selectQuestion(state.chain.findIndex(q=>q.question_id===state.selected?.question_id)+1);
   $('controlJump').onchange=()=>{selectQuestion(Number($('controlJump').value));renderControlNavigation();};
   $('controlList').onclick=()=>showTab('audit');
   $('controlSaveNext').onclick=()=>controlAction(saveAndNextControl);
-  $("generateReport").onclick = () => run(generateReport, "createStatus");
+  $("generateReport").onclick = () => run(generateReport, "reportStatus");
   bindReferenceLibrary({api,run,showTab});
   bindProgramBuilder({api,run,onPrepare:prepareCustomDefinition});
   auditPreparation=bindAuditPreparation({api,getMission:()=>state.missionId,getClient:()=>({portal:state.clientPortal,token:state.clientToken}),showTab,run});
-  auditGuide=bindGuide({api,getMission:currentMission,getMissions:()=>state.missions,getChain:()=>state.chain,openMission,showTab,run});
+  auditGuide=bindGuide({getMission:currentMission,getMissions:()=>state.missions,openMission,showTab,run});
+  document.querySelector('[data-tab="guide"]').onclick = () => auditGuide.open();
+  document.querySelector('[data-tab="detail"]').onclick = () => openConduct();
   $("showAuditReport").onclick=()=>showReportArtifact('audit');
   $("showTechnicalDossier").onclick=()=>showReportArtifact('technical');
-  $("printReport").onclick=()=>run(()=>printReportArtifact('audit'),"createStatus");
-  $("printTechnical").onclick=()=>run(()=>printReportArtifact('technical'),"createStatus");
+  $("printReport").onclick=()=>run(()=>printReportArtifact('audit'),"reportStatus");
+  $("printTechnical").onclick=()=>run(()=>printReportArtifact('technical'),"reportStatus");
   $("changeActiveMission").onclick=()=>run(()=>auditGuide.open(),"guideStatus");
-  controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:loadChain});
+  controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;clearControlGapProposal();},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:async()=>{await loadChain();clearControlGapProposal();}});
   dossierWorkspace=bindDossier({api,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
   bindCyber({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
   bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
@@ -289,7 +313,7 @@ function bindEvents() {
     const out = await api(`/api/reports?mission_id=${encodeURIComponent(state.missionId)}`);
     if (!out) throw new Error("Aucun rapport enregistré pour cette mission.");
     lastReport = out; showReportArtifact(lastReportKind);
-  }, "createStatus");
+  }, "reportStatus");
   const downloadArtifact=kind=>run(async () => {
     if (!lastReport || lastReport.mission?.id !== state.missionId) throw new Error("Génère ou relis le rapport de la mission active.");
     if (!lastReport.template) throw new Error("Ce rapport historique utilise l’ancien modèle. Génère une nouvelle version pour utiliser le modèle D2F.");
@@ -297,7 +321,7 @@ function bindEvents() {
     if (!response.ok) throw new Error("La mise en page du rapport n’a pas pu être chargée.");
     const suffix=kind==='technical'?'dossier-technique':'rapport-audit';
     downloadFile(`${lastReport.report.report_number}-${suffix}.html`, standaloneReport(lastReport, await response.text(),kind), "text/html;charset=utf-8");
-  }, "createStatus");
+  }, "reportStatus");
   $("downloadReport").onclick=()=>downloadArtifact('audit');
   $("downloadTechnical").onclick=()=>downloadArtifact('technical');
   $("uploadAuditDocument").onclick = () => run(uploadAuditDocument, "documentStatus");
@@ -331,6 +355,11 @@ function prepareNewMission(options = {}) {
     missionEpoch++;
     state.missionId = "";
     state.selected = null;
+    state.chain = [];
+    lastReport = null;
+    $("report").replaceChildren();
+    renderChain();
+    setMissionDependentEnabled(false);
     resetMissionForm();
     if ($("missionSelect")) $("missionSelect").value = "";
     renderMissionList();
@@ -339,16 +368,6 @@ function prepareNewMission(options = {}) {
   }
   $("clientName")?.focus();
   setStatus("Nouveau brouillon : renseigne/import le client, choisis le programme PA, SC ou personnalisé, puis clique “Créer mission + questionnaire”. Aucune mission existante n’est active.", "info", "createStatus");
-}
-
-async function createMissionFromTopBar() {
-  if (state.activeTab !== "mission_form") {
-    showTab("mission_form");
-    $("clientName")?.focus();
-    setStatus("Création sécurisée : complète ou vérifie la fiche mission, puis clique “Créer mission + questionnaire”. Aucune mission n’a été créée depuis cet écran.", "info", "createStatus");
-    return;
-  }
-  await createMission();
 }
 
 function resetMissionForm() {
@@ -380,21 +399,6 @@ function resetMissionForm() {
   $("d2fClientSearch").value = "";
   $("d2fClientResults").innerHTML = `<option value="">Aucun client D2F chargé</option>`;
   applyAuditProgramDefaults();
-}
-
-function focusExistingMissions() {
-  showTab("dashboard");
-  $("missionSelect")?.focus();
-  setStatus("Sélectionne une mission existante puis clique “Ouvrir mission”. Le portefeuille en bas liste aussi toutes les missions.", "info", "createStatus");
-}
-
-async function openSelectedMissionFromTopBar() {
-  const selectedMissionId = $("missionSelect")?.value || state.missionId;
-  if (!selectedMissionId) {
-    focusExistingMissions();
-    throw new Error("Aucune mission sélectionnée. Choisis une mission dans la liste puis relance l’ouverture.");
-  }
-  await openMission(selectedMissionId);
 }
 
 function prepareGlobalLibrary() {
@@ -669,7 +673,6 @@ function currentMission() {
 function fillMissionForm(mission) {
   if (!mission) return;
   const pa=auditProgramFromMission(mission).id==='PA_DGFIP';
-  const reportTab=document.querySelector('[data-tab="report"]');if(reportTab)reportTab.textContent=pa?'Rapport DGFiP':'Rapport d’audit';
   $('openLifecycleReport').hidden=!pa;
   $('generateReport').textContent=pa?'Générer rapport DGFiP':'Générer le rapport d’audit';
   for(const id of ['topDgfipFile','prepareDgfipAnalysis','openLifecycle','openCyber'])if($(id))$(id).hidden=!pa;
@@ -1011,7 +1014,7 @@ async function openMission(id) {
   await refreshAll();
   if (epoch !== missionEpoch) return;
   renderMissionList();
-  await auditGuide.open();
+  openConduct();
 }
 
 async function createMission() {
@@ -1039,7 +1042,7 @@ async function createMission() {
   state.missionId = out.mission.id;
   if ($("missionSelect")) $("missionSelect").value = state.missionId;
   await refreshAll();
-  await auditGuide.open();
+  openConduct();
   } finally { $("createMission").disabled = false; }
 }
 
@@ -1126,6 +1129,7 @@ async function loadChain() {
   if (selectedAuditProgramId() === "CUSTOM_CDC") {$("customControlsText").value = data.chain.map(q=>q.attendu_dgfip||q.question).join("\n");preparedQuestions=data.chain.map(q=>({requirement:q.attendu_dgfip,question:q.question}));}
   $("opinion").innerHTML = `<strong>${data.result.opinion}</strong><br>${escapeHtml(data.result.reason)}`;
   renderChain();
+  if (state.selected) renderLinkedProofs();
 }
 
 function renderChain() {
@@ -1155,6 +1159,19 @@ function renderChain() {
   }
 }
 
+function openConduct() {
+  if (!currentMission()) return auditGuide.open();
+  if (state.selected && state.chain.some(q => q.question_id === state.selected.question_id)) {
+    return showTab("detail", { preserveScroll: state.activeTab === "detail" });
+  }
+  const next = nextAuditControl(state.chain);
+  if (state.chain.length) return selectQuestion(next < 0 ? 0 : next);
+  $("detailEmpty").hidden = false;
+  $("detail").hidden = true;
+  renderControlNavigation();
+  showTab("detail");
+}
+
 function selectQuestion(index,afterSave=false) {
   if(!state.chain[index]||(!afterSave&&controlBusy))return;
   if(!afterSave&&!allowControlLeave())return;
@@ -1164,25 +1181,41 @@ function selectQuestion(index,afterSave=false) {
   const reference=state.selected.reference||'';const title=state.selected.question||'';
   $("detailTitle").textContent=title.startsWith(reference)?title:`${reference} — ${title}`;
   $('requirementLabel').textContent=auditProgramFromMission(currentMission()).id==='PA_DGFIP'?'Attendu DGFiP':'Exigence du référentiel';
-  $("requirement").textContent = state.selected.attendu_dgfip;
-  $("expectedEvidence").textContent = state.selected.preuves_attendues;
+  const q = state.selected;
+  $("controlChapter").textContent = q.chapter || q.reference || "";
+  $("controlReason").textContent = auditControlReason(q, nextAuditControl(state.chain) === index);
+  $("controlSource").textContent = q.source || "Source à confirmer.";
+  $("requirement").textContent = q.attendu_dgfip || q.question;
+  $("controlMethod").textContent = q.methode_verification || "Comparer l’exigence à la pratique observée sur le périmètre audité et consigner le test, les résultats et les limites.";
+  $("controlQuestion").textContent = q.question_originale && q.question_originale !== q.question
+    ? q.question : `Demander à l’audité comment il satisfait cette exigence et sur quel périmètre : ${q.question}`;
+  $("expectedEvidence").textContent = q.preuves_attendues || "Identifier les pièces datées et les traces de test qui documentent cette exigence.";
+  const tools = $("controlSpecialized");
+  const matrixButton = q.reference === "DGFiP-3.9" ? "openLifecycle" : q.reference === "DGFiP-7.3" ? "openCyber" : null;
+  tools.hidden = !matrixButton;
+  if (matrixButton) {
+    tools.innerHTML = `<button id="openControlMatrix" class="secondary" type="button">${matrixButton === "openCyber" ? "Ouvrir la matrice cybersécurité" : "Ouvrir la matrice cycles de vie"}</button>`;
+    $("openControlMatrix").onclick = () => $(matrixButton).click();
+  }
+  clearControlGapProposal();
+  renderLinkedProofs();
+  setStatus("", "info");
   $("applicabilityNote").innerHTML = `
     <strong>${escapeHtml(applicabilityLabel(state.selected.applicabilite_statut))}</strong><br>
     ${escapeHtml(state.selected.applicabilite_raison || "Applicabilité à confirmer par l'auditeur.")}<br>
     <span class="muted">${escapeHtml(state.selected.conduite_audit || (auditProgramFromMission(currentMission()).id==='PA_DGFIP'?auditLanguagePolicy(currentMission()?.client_language || "fr"):'Rapport selon le programme et les modalités de la mission.'))}</span>
   `;
-  $("checklist").innerHTML = state.selected.checklist.map((x) => `<li>${escapeHtml(x)}</li>`).join("");
-  $("answerStatus").value = state.selected.reponse_statut;
-  $("clientAnswer").value = state.selected.reponse_client;
-  $("auditorAnalysis").value = state.selected.analyse_auditeur;
-  $("findingSummary").value = state.selected.synthese_constat;
-  $("retainedQualification").value = state.selected.qualification_retenue;
+  $("answerStatus").value = q.reponse_statut || "NOT_STARTED";
+  $("clientAnswer").value = q.reponse_client || "";
+  $("auditorAnalysis").value = q.analyse_auditeur || "";
+  $("findingSummary").value = q.synthese_constat || "";
+  $("retainedQualification").value = q.qualification_retenue || q.qualification_base || "LOW";
   $("recommendation").value = state.selected.recommandation || "";
   $("findingStatus").value = state.selected.statut_constat || "OPEN";
   answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;$('evidenceFile').value='';
   renderControlNavigation();renderChain();
   showTab("detail");
-  controlDocumentsWorkspace?.open(state.selected).catch(e=>setStatus(e.message,"error"));
+  controlDocumentsWorkspace?.open(state.selected).catch(e => setStatus(e.message, "error"));
 }
 
 async function saveAnswer() {
@@ -1207,13 +1240,14 @@ async function saveAnswer() {
     })
   });
   answerBaseline=submittedAnswer;
-  setStatus("Réponse enregistrée.", "success");
+  setStatus("Résultat du contrôle enregistré.", "success");
   await loadChain();
-  showTab("detail");
+  showTab("detail", { preserveScroll: true });
 }
 
 async function saveFinding() {
   requireSelection();
+  if (!$("findingSummary").value.trim()) throw Error("Renseigne la synthèse du constat.");
   if (state.demo) {
     state.selected.constat_id = state.selected.constat_id || `demo-finding-${state.selected.question_id}`;
     state.selected.constat = "Constat auditeur";
@@ -1239,7 +1273,7 @@ async function saveFinding() {
   findingBaseline=submittedFinding;
   setStatus("Constat créé/mis à jour. La qualification retenue est tracée.", "success");
   await loadChain();
-  showTab("detail");
+  showTab("detail", { preserveScroll: true });
 }
 
 async function updateFindingStatus() {
@@ -1264,29 +1298,91 @@ async function updateFindingStatus() {
   treatmentBaseline=$("findingStatus").value;
   setStatus("Traitement du constat mis à jour.", "success");
   await loadChain();
-  showTab("detail");
+  showTab("detail", { preserveScroll: true });
+}
+
+function proofContentUrl(proof) {
+  return `/api/evidences/${encodeURIComponent(proof.id)}/content?mission_id=${encodeURIComponent(state.missionId)}`;
+}
+
+function renderLinkedProofs() {
+  const proofs = state.selected?.preuves || [];
+  $("linkedControlEvidence").innerHTML = proofs.length
+    ? `<h5>Preuves rattachées à cette exigence</h5><ul>${proofs.map(proof =>
+      `<li><a href="${escapeHtml(proofContentUrl(proof))}">${escapeHtml(proof.number)} · ${escapeHtml(proof.original_name)}</a></li>`
+    ).join("")}</ul>`
+    : '<p class="muted">Aucune preuve rattachée à cette exigence.</p>';
 }
 
 async function uploadEvidence() {
   requireSelection();
-  if (state.demo) return demoOnly("Le versement de preuve nécessite l’API, Supabase Storage et le hachage côté Worker.");
-  if (!$("evidenceFile").files[0]) throw new Error("Choisis un fichier de preuve.");
-  if (!state.selected.constat_id) await saveFinding();
-  await loadChain();
-  state.selected = state.chain.find((x) => x.question_id === state.selected.question_id);
-  const file = $("evidenceFile").files[0];
-  if (!file) throw new Error("Choisis un fichier de preuve.");
-  const fd = new FormData();
-  fd.set("mission_id", state.missionId);
-  fd.set("question_id", state.selected.question_id);
-  fd.set("finding_id", state.selected.constat_id);
-  fd.set("file", file);
-  setStatus("Versement de la preuve...");
-  await api("/api/evidences", { method: "POST", body: fd });
-  setStatus("Preuve versée, hachée et liée au constat.", "success");
+  if (state.demo) return demoOnly("Le versement de preuve nécessite l’API et Supabase Storage.");
+  const files = [...$("evidenceFile").files];
+  if (!files.length) throw Error("Choisis au moins un fichier de preuve.");
+  const failures = [];
+  setStatus("Versement des preuves…");
+  for (const file of files) {
+    const fd = new FormData();
+    fd.set("mission_id", state.missionId);
+    fd.set("question_id", state.selected.question_id);
+    fd.set("file", file);
+    try {
+      await api("/api/evidences", {method: "POST", body: fd});
+    } catch (e) {
+      failures.push(`${file.name} — ${e.message}`);
+    }
+  }
   $("evidenceFile").value = "";
+  clearControlGapProposal();
   await loadChain();
-  showTab("detail");
+  const completed = files.length - failures.length;
+  if (failures.length) throw Error(`${completed}/${files.length} preuve(s) rattachée(s). ${failures.join(" · ")}`);
+  setStatus(`${completed} preuve(s) rattachée(s) à l’exigence.`, "success");
+}
+
+let draftGap = null;
+function clearControlGapProposal() {
+  draftGap = null;
+  $('controlGapProposal').hidden = true;
+  $('controlGapProposal').replaceChildren();
+  $('useControlGapProposal').hidden = true;
+}
+
+async function analyzeControlGap() {
+  requireSelection();
+  const observation = $('auditorAnalysis').value.trim();
+  if (!observation) throw Error('Consigne le résultat du test ou l’écart observé.');
+  clearControlGapProposal();
+  await loadChain();
+  requireSelection();
+  const proofList = state.selected.preuves || [];
+  if (!proofList.length) throw Error('Rattache au moins une preuve à cette exigence.');
+  const reviewed = [];
+  let bytes = 0;
+  setStatus('Lecture des pièces liées et rapprochement avec l’écart…');
+  for (const doc of proofList) {
+    try {
+      bytes += Number(doc.file_size) || 0;
+      if (bytes > 45 * 1024 * 1024) throw Error('budget de lecture de 45 Mo atteint');
+      const extraction = await extractVerifiedText(doc, proofContentUrl(doc));
+      reviewed.push({doc, extraction});
+    } catch (e) {
+      reviewed.push({doc, error: e.message});
+    }
+  }
+  draftGap = controlGapProposal(state.selected, observation, reviewed);
+  $('controlGapProposal').innerHTML = proposalHtml({proposal: draftGap}, escapeHtml);
+  $('controlGapProposal').hidden = false;
+  $('useControlGapProposal').hidden = false;
+  setStatus('Projet de constat disponible pour revue.', 'success');
+}
+
+async function applyControlGapProposal() {
+  if (!draftGap) return;
+  if ($('findingSummary').value.trim()) throw Error('Un constat est déjà saisi. Compare-le au projet, puis intègre les passages utiles dans ton texte.');
+  $('findingSummary').value = proposalText({proposal: draftGap});
+  if (!$('recommendation').value.trim()) $('recommendation').value = draftGap.action;
+  setStatus('Projet copié dans le constat. Relis, qualifie et enregistre la version retenue.', 'success');
 }
 
 async function loadDocuments() {
@@ -1604,15 +1700,27 @@ function showTab(name, options = {}) {
   for (const tab of document.querySelectorAll("[data-tab]")) {
     const active = tab.dataset.tab === name;
     tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", active ? "true" : "false");
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
   }
+  const stage = ["mission_form", "planning", "admin"].includes(name) ? "create" : name === "report" ? "report" : "conduct";
+  for (const button of document.querySelectorAll("[data-stage]")) {
+    const active = button.dataset.stage === stage;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  for (const group of document.querySelectorAll("[data-menu-group]")) {
+    group.hidden = group.dataset.menuGroup !== stage;
+  }
+  $("auditSubmenu").open = false;
   if (options.preserveScroll !== true) {
     if (layout) layout.scrollTop = 0;
     window.scrollTo(0, 0);
   }
 }
 function setMissionDependentEnabled(enabled) {
-  for (const id of ["openMission", "copyClientLink", "reload", "generateReport", "deleteMission", "updateMissionProfile", "prepareDgfipAnalysis", "uploadAndAnalyzeDocument", "analyzeAuditDocument", "promoteSuggestion", "rejectSuggestion", "submitClientReply", "topSaveMission", "topOpenMission", "topMissionDocuments", "topDgfipFile", "topReport"]) {
+  for (const id of ["openMission", "copyClientLink", "reload", "generateReport", "deleteMission", "updateMissionProfile", "prepareDgfipAnalysis", "uploadAndAnalyzeDocument", "analyzeAuditDocument", "promoteSuggestion", "rejectSuggestion", "submitClientReply", "topDgfipFile", "topReport"]) {
     const el = $(id);
     if (el) el.disabled = !enabled;
   }

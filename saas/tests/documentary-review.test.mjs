@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {documentaryReview,validateExtractions} from '../worker/documentary-review.mjs';
+import {documentaryReview,validateExtractions} from '../public/documentary-review.mjs';
 import {dossierJobs} from '../worker/dossier-jobs.mjs';
 const tenant='00000000-0000-4000-a000-000000000001',mid='00000000-0000-4000-a000-000000000002';
 const documents=[{id:'client',tenant_id:tenant,mission_id:mid,original_name:'client.pdf',sha256:'a'.repeat(64),storage_path:`${tenant}/client.pdf`,file_size:100,role:'CLIENT'},{id:'reference',tenant_id:tenant,document_scope:'GLOBAL',original_name:'reference.pdf',sha256:'b'.repeat(64),storage_path:`${tenant}/reference.pdf`,file_size:100,role:'REFERENCE'}];
@@ -14,3 +14,22 @@ test('documentary preparation works without an OpenAI key, persists and replays 
 test('D2F proposal distinguishes provisional document facts, criterion, action and unperformed counter-test',()=>{const docs=structuredClone(documents);docs[1].original_name='NF525.pdf';const indices=structuredClone(extractions);indices[0].pages=[{page:1,text:'Dossier de spécifications fonctionnelles. Voici un exemple simplifié. Version : [1.52.0] -> Possible au changement. Interface du logiciel [Nom du Logiciel].'},{page:2,text:'Les spécifications fonctionnelles décrivent les fonctionnalités principales et les utilisateurs.'}];indices[1].pages=[{page:1,text:'§4.3.1 Les spécifications fonctionnelles doivent décrire les fonctionnalités principales et les utilisateurs.'}];const target={id:'§4.3.1',control:'§4.3.1',title:'Spécifications fonctionnelles',expected:indices[1].pages[0].text,verification_method:'Contrôle à préciser par l’auditeur selon le référentiel libre.'};const item=documentaryReview([target],docs,indices,{client_scope:{declared_scope:'Connect & go 2026'}}).items[0];assert.equal(item.status,'CLARIFY');assert.equal(item.proposal.model.id,'D2F-CONSTAT');assert.match(item.proposal.observation,/exemple simplifié/);assert.match(item.proposal.action,/Connect & go 2026/);assert.doesNotMatch(item.test,/Contrôle à préciser/);assert.match(item.proposal.contradictory,/non recueillie/);assert.ok(item.criteria.length);for(const f of item.proposal.facts){const page=indices.find(d=>d.document_id===f.citation.document_id).pages.find(p=>p.page===f.citation.page);assert.equal(page.text.slice(f.citation.start,f.citation.end),f.citation.excerpt);assert.equal(f.citation.source_sha256,docs.find(d=>d.id===f.citation.document_id).sha256);}});
 test('criterion lookup does not confuse a nested clause or a similarly named other source',()=>{const docs=structuredClone(documents);docs[1].original_name='NF525.pdf';const indices=structuredClone(extractions);indices[1].pages=[{page:1,text:'§6.1.1.10 Journalisation accès utilisateurs'}];const t={...targets[0],id:'§6.1.1.1',control:'§6.1.1.1',source:'NF525',expected:'[NF525 — v2 — §6.1.1.1] Journalisation accès utilisateurs'};const out=documentaryReview([t],docs,indices);assert.equal(out.items[0].criteria.length,0);assert.match(out.items[0].proposal.limits[0],/pas localisé/);});
 test('a matched declaration alone never creates a nonconformity or an executed test',()=>{const out=documentaryReview(targets,documents,extractions);assert.equal(out.items[0].status,'CLARIFY');assert.match(out.items[0].proposal.conclusion,/restent à valider/);assert.match(out.items[0].proposal.limits.join(' '),/Aucun test/);assert.equal(out.items[0].finding.includes('NON CONFORME'),false);});
+
+
+import {controlGapProposal} from '../public/documentary-review.mjs';
+test('a finding draft anchors the stated gap in each linked proof and flags unreadable pieces', () => {
+  const control = {reference: 'SC-3', source: 'Référentiel §3', attendu_dgfip: 'Le journal des exports consigne les échecs de restitution.'};
+  const proposal = controlGapProposal(control, 'Les échecs de restitution sont absents du journal.', [
+    {doc: {id: 'p1', number: 'EVD-1', original_name: 'journal.txt'}, extraction: {
+      pages: [{page: 2, text: 'Le journal ne contient aucun échec de restitution pour cet export.'}]
+    }},
+    {doc: {id: 'p2', number: 'EVD-2', original_name: 'scan.pdf'}, extraction: {pages: [{page: 1, text: ''}]}},
+    {doc: {id: 'p3', number: 'EVD-3', original_name: 'annexe.txt'}, error: 'Empreinte modifiée'}
+  ]);
+  assert.match(proposal.requirement, /Référentiel §3/);
+  assert.match(proposal.observation, /absents du journal/);
+  assert.match(proposal.observation, /EVD-1.*repère 2.*aucun échec/);
+  assert.match(proposal.observation, /EVD-2.*aucun texte lisible/);
+  assert.match(proposal.observation, /EVD-3.*Empreinte modifiée/);
+  assert.match(proposal.conclusion, /par l’auditeur/);
+});

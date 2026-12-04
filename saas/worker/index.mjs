@@ -20,13 +20,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.15.1",
-  release: "Évaluation normative par rubrique et matrice de couverture",
+  version: "1.16.0",
+  release: "Conduite de mission par contrôle",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
-  releasedAt: "2026-11-10",
+  releasedAt: "2026-12-04",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Trois axes indépendants, attestation d’examen et mutualisation explicite des preuves"
+  lastChange: "Ouverture du travail à traiter, rattachement des preuves et projet de constat dans la même fiche"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1450,6 +1450,7 @@ async function auditChain(db, tenantId, missionId) {
   const answers = await db.select("diam_answers", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
   const findings = await db.select("diam_findings", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
   const evidences = await db.select("diam_evidences", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=uploaded_at.desc`);
+  const coverageLinks = await selectAll(db, "diam_rubric_evidence_coverage", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&select=question_id,evidence_id&order=id.asc`);
   const findingLinks = findings.length ? await db.select("diam_finding_evidences", `?finding_id=in.(${findings.map((f) => f.id).join(",")})`) : [];
   const ncs = findings.length ? await db.select("diam_non_conformities", `?tenant_id=eq.${tenantId}&finding_id=in.(${findings.map((f) => f.id).join(",")})`) : [];
   const actions = ncs.length ? await db.select("diam_actions", `?tenant_id=eq.${tenantId}&non_conformity_id=in.(${ncs.map((n) => n.id).join(",")})`) : [];
@@ -1458,7 +1459,8 @@ async function auditChain(db, tenantId, missionId) {
     const a = answers.find((x) => x.question_id === q.id);
     const f = findings.find((x) => x.question_id === q.id);
     const linked = f ? findingLinks.filter((l) => l.finding_id === f.id).map((l) => evidences.find((e) => e.id === l.evidence_id)).filter(Boolean) : [];
-    const questionProofs = evidences.filter((e) => e.question_id === q.id);
+    const coveredIds = new Set(coverageLinks.filter(link => link.question_id === q.id).map(link => link.evidence_id));
+    const questionProofs = evidences.filter(e => e.question_id === q.id || coveredIds.has(e.id));
     const allProofs = [...new Map([...questionProofs, ...linked].map(e => [e.id, e])).values()].map((e) => `${e.number} - ${e.original_name}`).join(" | ");
     const relatedNc = f ? ncs.filter((n) => n.finding_id === f.id) : [];
     const relatedActions = actions.filter((act) => relatedNc.some((n) => n.id === act.non_conformity_id));
@@ -1470,6 +1472,8 @@ async function auditChain(db, tenantId, missionId) {
       chapter: q.chapter,
       source: q.source,
       evidence_ids: [...new Set([...questionProofs, ...linked].map(e => e.id))],
+      preuves: [...new Map([...questionProofs, ...linked].map(e => [e.id, e])).values()]
+        .map(({id, number, original_name, sha256, file_size}) => ({id, number, original_name, sha256, file_size})),
       recommandation: f?.recommendation || "",
       commentaire_cloture: f?.closure_comment || "",
       attendu_dgfip: q.requirement,
@@ -1497,14 +1501,18 @@ async function auditChain(db, tenantId, missionId) {
 
 async function ensureMissionRubrics(db,tenantId,missionId){
   const questions=await selectAll(db,'diam_questions',`?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=reference.asc`);
+  const existing = await selectAll(db, 'diam_audit_rubrics',
+    `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&select=id,reference,diam_rubric_obligations(question_id)&order=id.asc`);
   for(const group of groupNormativeControls(questions)){
-    const rubric=await db.upsert('diam_audit_rubrics',{
+    const current = existing.find(r => r.reference === group.reference);
+    const rubric=current || await db.upsert('diam_audit_rubrics',{
       tenant_id:tenantId,mission_id:missionId,reference:group.reference,domain_reference:group.domain_reference||null,
       normative_level:group.normative_level,title:group.title||null,source:group.obligations[0]?.source||null,
       legacy_snapshot:{migrated_at:new Date().toISOString(),control_count:group.obligations.length,question_ids:group.obligations.map(q=>q.id)},
       consolidation_proposal:{status:'HUMAN_REVIEW_REQUIRED',message:'Aucune conclusion de rubrique n’est appliquée automatiquement.'}
     },'mission_id,reference');
     for(const q of group.obligations){
+      if (current?.diam_rubric_obligations?.some(o => o.question_id === q.id)) continue;
       const nature=obligationNature(`${q.title||''} ${q.requirement||''}`);
       await db.upsert('diam_rubric_obligations',{tenant_id:tenantId,rubric_id:rubric.id,question_id:q.id,relation_type:'PRIMARY',obligation_nature:nature.nature,nature_reviewed:false,normative_metadata:{exact_reference:q.reference,source_text_preserved:true,nature_basis:nature.basis,applicability_tables_review:'HUMAN_REVIEW_REQUIRED'}},'rubric_id,question_id');
       for(const externalReference of [...new Set(`${q.title||''} ${q.requirement||''} ${q.source||''}`.match(/\bR(?:12|13|19)\b/gi)?.map(v=>v.toUpperCase())||[])]){
@@ -1891,7 +1899,7 @@ async function handleApi(request, env) {
       base_qualification: q.base_qualification,
       retained_qualification: b.retained_qualification || q.base_qualification,
       recommendation: b.recommendation || "",
-      status: b.status || "OPEN",
+      status: b.status || previous?.status || "OPEN",
       created_by: previous?.created_by || who
     }, "question_id");
     return json(finding, 201);
@@ -1914,6 +1922,25 @@ async function handleApi(request, env) {
     await missionIdFromFinding(db, tenant.id, id, currentUser);
     const b = await readBody(request);
     return json(await db.upsert("diam_finding_evidences", { finding_id: id, evidence_id: b.evidence_id }, "finding_id,evidence_id"), 201);
+  }
+
+  const proofContent = path.match(/^\/api\/evidences\/([a-f0-9-]{36})\/content$/);
+  if (proofContent && request.method === "GET") {
+    const missionId = url.searchParams.get("mission_id");
+    if (!/^[a-f0-9-]{36}$/i.test(missionId || "")) return json({error: "Mission invalide."}, 400);
+    await ensureMissionAccess(db, tenant.id, missionId, currentUser);
+    const [proof] = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&id=eq.${proofContent[1]}`);
+    if (!proof?.storage_path?.startsWith(`${tenant.id}/${missionId}/`)) {
+      return json({error: "Preuve non accessible dans cette mission."}, 404);
+    }
+    const bytes = await db.downloadFromBucket("diam-evidence", proof.storage_path);
+    if (await sha256(bytes) !== proof.sha256) return json({error: "Intégrité de la preuve invalide."}, 409);
+    return new Response(bytes, {headers: {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(proof.original_name)}`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    }});
   }
 
   if (path === "/api/evidences" && request.method === "GET") {
@@ -1943,8 +1970,37 @@ async function handleApi(request, env) {
       if(!/^[a-f0-9-]{36}$/i.test(sourceDocumentId)||!questionId)return json({error:"Document source et contrôle invalides."},400);
       sourceDocument=(await db.select("diam_documents",`?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&id=eq.${sourceDocumentId}`))[0];
       if(!validDocumentEvidence(sourceDocument,tenant.id,missionId,hash))return json({error:"La pièce source n’appartient pas à cette mission ou son empreinte diffère."},409);
-      const prior=(await db.select("diam_evidences",`?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&question_id=eq.${questionId}&sha256=eq.${hash}`))[0];
-      if(prior){await recordDocumentEvidence(db,tenant.id,missionId,who,sourceDocument,prior);return json({...prior,duplicate:true},200);}
+    }
+    const [prior] = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&sha256=eq.${hash}`);
+    if (prior) {
+      if (questionId && prior.question_id !== questionId) {
+        const filter = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&question_id=eq.${questionId}`;
+        const obligationFilter = `?tenant_id=eq.${tenant.id}&question_id=eq.${questionId}&relation_type=eq.PRIMARY&order=id.asc&limit=1`;
+        let [obligation] = await db.select("diam_rubric_obligations", obligationFilter);
+        if (!obligation) {
+          await ensureMissionRubrics(db, tenant.id, missionId);
+          [obligation] = await db.select("diam_rubric_obligations", obligationFilter);
+        }
+        if (!obligation) throw new HttpError("Impossible de rattacher la preuve à cette obligation.", 409);
+        const [link] = await db.select("diam_rubric_evidence_coverage", filter + `&evidence_id=eq.${prior.id}`);
+        if (!link) {
+          await db.upsert("diam_rubric_evidence_coverage", {
+            tenant_id: tenant.id, mission_id: missionId, rubric_id: obligation.rubric_id,
+            question_id: questionId, evidence_id: prior.id, created_by: who,
+            justification: "Pièce rattachée par l’auditeur pour examen de l’exigence."
+          }, "rubric_id,question_id,evidence_id");
+          await db.insert("diam_audit_events", {
+            tenant_id: tenant.id, mission_id: missionId, actor: who, event_type: "NORMATIVE_EVIDENCE_LINKED",
+            object_type: "AUDIT_RUBRIC", object_id: obligation.rubric_id,
+            details: {evidence_id: prior.id, question_ids: [questionId], coverage_state: "UNCHANGED"}
+          });
+        }
+      }
+      if (sourceDocument && prior.question_id === questionId) {
+        await recordDocumentEvidence(db, tenant.id, missionId, who, sourceDocument, prior);
+      }
+      if (findingId) await db.upsert("diam_finding_evidences", {finding_id: findingId, evidence_id: prior.id}, "finding_id,evidence_id");
+      return json({...prior, duplicate: true});
     }
     const storagePath = `${tenant.id}/${missionId}/${storageObjectName(file.name)}`;
     await db.upload(storagePath, bytes, file.type || "application/octet-stream");

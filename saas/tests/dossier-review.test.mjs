@@ -18,7 +18,7 @@ test('document selection rejects tenant/mission leaks, absent criteria, duplicat
 test('fingerprint changes when period, source content or criteria role changes',async()=>{const args=[{id:mid,audit_period:'[2026-09-01,2026-10-01)'},'CORE',targets,docs,'gpt-5'];const first=await fingerprintReview(...args);assert.equal(first,await fingerprintReview(...args));assert.notEqual(first,await fingerprintReview({...args[0],audit_period:'[2026-10-01,2026-11-01)'},...args.slice(1)));assert.notEqual(first,await fingerprintReview(args[0],args[1],targets,[{...docs[0],sha256:'a'.repeat(64)},docs[1]],'gpt-5'));});
 test('missing API configuration is an error, never a successful fake analysis',async()=>{await assert.rejects(()=>openAIRequest({},'responses'),/clé API absente/);});
 test('source tampering is rejected before upload',async()=>{let called=false;const old=globalThis.fetch;globalThis.fetch=async()=>{called=true;};try{await assert.rejects(()=>launchReview({OPENAI_API_KEY:'fixture'},{downloadFromBucket:async()=>new Uint8Array([0])},{},targets,docs),/Intégrité/);assert.equal(called,false);}finally{globalThis.fetch=old;}});
-test('public preparation and document endpoints require authentication',async()=>{for(const path of ['/api/dossier-reviews',`/api/documents/${mid}/content?mission_id=${mid}`]){const r=await worker.fetch(new Request('https://diam.test'+path),{});assert.ok([401,503].includes(r.status));}});
+test('public preparation and document endpoints require authentication',async()=>{for(const path of ['/api/dossier-reviews',`/api/documents/${mid}/content?mission_id=${mid}`,`/api/evidences/${mid}/content?mission_id=${mid}`]){const r=await worker.fetch(new Request('https://diam.test'+path),{});assert.ok([401,503].includes(r.status));}});
 function harness(referenceStatus='VALIDATED'){const events=[];let access=true,launches=0;const db={select:async(table,q)=>table==='diam_questions'?questions:table==='diam_documents'?docs:q.includes('object_type=eq.REFERENCE_LIBRARY')?[{object_id:'d2',details:{status:referenceStatus,sha256:docs[1].sha256,title:'Référentiel de test',edition:'Édition de test',origin:'Source de test',scope:'Test',program:'PA_DGFIP'}}]:events.filter(e=>!q.includes('object_id=eq.')||q.includes(`object_id=eq.${e.object_id}`)).slice().reverse(),downloadFromBucket:async()=>bytes,insert:async(table,row)=>{assert.equal(table,'diam_audit_events');if(events.some(e=>e.id===row.id&&row.id))throw new Error('duplicate');const e={id:`e${events.length}`,created_at:new Date().toISOString(),...row};events.push(e);return e;}};
  const env={OPENAI_API_KEY:'fixture'};
  const call=async(method,path,body)=>{const url=new URL('https://diam.test'+path);return dossierJobs({request:new Request(url,{method,...(body?{body:JSON.stringify(body)}:{})}),url,path:url.pathname,db,env,tenant:{id:tenant},currentUser:{},who:'fixture-auditor',ensureMissionAccess:async()=>{if(!access)throw new Error('Denied');return {id:mid};},json:(v,status=200)=>new Response(JSON.stringify(v),{status})});};
@@ -28,9 +28,21 @@ function harness(referenceStatus='VALIDATED'){const events=[];let access=true,la
 test('whole-dossier jobs are durable, idempotent, scoped and do not mutate audit answers/findings',async()=>{const h=harness(),old=globalThis.fetch;globalThis.fetch=h.provider;try{const body={mission_id:mid,phase:'CORE',documents:docs.map(({id,role})=>({id,role}))};const a=await(await h.call('POST','/api/dossier-reviews',body)).json();assert.equal(a.status,'STARTED');assert.equal(a.response_id,undefined);const retry=await(await h.call('POST','/api/dossier-reviews',body)).json();assert.equal(retry.id,a.id);assert.equal(h.launches,1);const path=`/api/dossier-reviews/${a.id}?mission_id=${mid}`;const b=await(await h.call('GET',path)).json();assert.equal(b.status,'COMPLETED');assert.equal(b.result.items.length,1);assert.match(b.result_sha256,/^[a-f0-9]{64}$/);await h.call('GET',path);assert.equal(h.events.length,3);h.setAccess(false);await assert.rejects(()=>h.call('GET',path),/Denied/);}finally{globalThis.fetch=old;}});
 test('quota failure is durably recorded and explicit retry uses a new job',async()=>{const h=harness(),old=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({error:{code:'insufficient_quota'}}),{status:429});try{const body={mission_id:mid,phase:'CORE',documents:docs.map(({id,role})=>({id,role}))};assert.equal((await h.call('POST','/api/dossier-reviews',body)).status,502);assert.match(h.events.at(-1).details.error,/crédits API insuffisants/);const failed=h.events.at(-1);globalThis.fetch=h.provider;const retry=await(await h.call('POST','/api/dossier-reviews',{...body,retry_of:failed.object_id})).json();assert.notEqual(retry.id,failed.object_id);assert.equal(retry.status,'STARTED');}finally{globalThis.fetch=old;}});
 
-import {guideFacts} from '../public/audit-guide.mjs';
+import {nextAuditControl} from '../public/audit-guide.mjs';
 import {validateReference,referenceLibrary} from '../worker/reference-library.mjs';
-test('guided progress never equates documentary preparation with completed audit controls',()=>{const f=guideFacts([{reference:'DGFiP-3.9',reponse_statut:'NOT_STARTED',constat:'CST-1',statut_constat:'OPEN'}],[{phase:'CORE',status:'COMPLETED'}]);assert.equal(f.pending,1);assert.equal(f.open,1);assert.equal(f.phases,1);assert.equal(f.pa,true);assert.equal(f.lifecycle,'État non chargé');assert.equal(guideFacts([{reference:'ISO-1'}]).pa,false);});
+test('the task queue includes unresolved findings, evidence gates and unanswered requirements', () => {
+ const list = [
+  {reference: 'ISO-1', reponse_statut: 'COMPLIANT'},
+  {reference: 'PA-1', reponse_statut: 'COMPLIANT', report_limitation: 'Pièce manquante'},
+  {reference: 'SC-1', reponse_statut: 'NON_COMPLIANT', constat: 'CST', statut_constat: 'IN_REVIEW'},
+  {reference: 'CUSTOM-1', reponse_statut: 'NOT_STARTED', documentary_preparation: 'COMPLETED'}
+ ];
+ assert.equal(nextAuditControl(list), 1);
+ assert.equal(nextAuditControl(list, 1), 2);
+ assert.equal(nextAuditControl(list, 2), 3);
+ assert.equal(nextAuditControl(list, 3), 1);
+ assert.equal(nextAuditControl(list.slice(0, 1)), -1);
+});
 test('reference catalogue requires an explicit edition, scope and review state',()=>{const r={document_id:mid,program:'CUSTOM_CDC',title:'ISO — source de test',edition:'Édition de test',origin:'Émetteur de test',scope:'Périmètre de test',status:'DRAFT'};assert.equal(validateReference(r).status,'DRAFT');for(const change of [{edition:''},{scope:''},{status:'AUTO_APPROVED'},{program:'unknown'},{document_id:'x&tenant_id=other'}])assert.throws(()=>validateReference({...r,...change}));});
 test('reference administration cannot be written by an ordinary assigned auditor',async()=>{let dbCalled=false;await assert.rejects(()=>referenceLibrary({request:new Request('https://diam.test/api/reference-library',{method:'POST',body:'{}'}),path:'/api/reference-library',db:{select:()=>{dbCalled=true;}},tenant:{id:tenant},currentUser:{},who:'fixture',requireAdminUser:()=>{throw new Error('Admin required');},json:()=>{}}),/Admin required/);assert.equal(dbCalled,false);});
 test('public deployment cannot disable authentication via a development flag',async()=>{const res=await worker.fetch(new Request('https://diam.test/api/missions'),{DIAM_AUTH_DISABLED:'true'});assert.ok([401,503].includes(res.status));assert.equal(res.headers.get('x-frame-options'),'DENY');assert.equal(res.headers.get('x-content-type-options'),'nosniff');assert.match(res.headers.get('strict-transport-security'),/max-age=/);assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);});
@@ -50,3 +62,82 @@ test('single-document API rejects cross-mission and replaced files; absent key n
 
 test('unvalidated and retired reference documents block AI launch without changing history',async()=>{for(const status of ['DRAFT','RETIRED']){const h=harness(status);const r=await h.call('POST','/api/dossier-reviews',{mission_id:mid,phase:'CORE',documents:docs.map(({id,role})=>({id,role}))});assert.equal(r.status,409);assert.equal(h.events.length,0);assert.equal(h.launches,0);}});
 test('simultaneous launch clicks produce one provider request',async()=>{const h=harness(),old=globalThis.fetch;globalThis.fetch=h.provider;try{const body={mission_id:mid,phase:'CORE',documents:docs.map(({id,role})=>({id,role}))};const responses=await Promise.all([h.call('POST','/api/dossier-reviews',body),h.call('POST','/api/dossier-reviews',body)]);assert.ok(responses.every(r=>r.ok));assert.equal(h.launches,1);}finally{globalThis.fetch=old;}});
+
+test('control proof reuse keeps one stored original, scopes access and preserves the coverage decision', async () => {
+  const evidenceId = '00000000-0000-4000-a000-000000000008';
+  const questionId = '00000000-0000-4000-a000-000000000009';
+  const proof = {
+    id: evidenceId, question_id: 'prior', tenant_id: tenant, mission_id: mid,
+    sha256: await sha256(bytes), storage_path: `${tenant}/${mid}/fixture.txt`, original_name: 'fixture.txt'
+  };
+  const env = {
+    DIAM_ADMIN_EMAIL: 'owner@example.invalid', DIAM_ADMIN_PASSWORD: 'fixture',
+    DIAM_SESSION_SECRET: 'fixture-secret', SUPABASE_URL: 'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture'
+  };
+  const payload = Buffer.from(JSON.stringify({email: 'auditor@example.invalid', exp: Math.floor(Date.now() / 1000) + 300})).toString('base64url');
+  const cookie = `diam_session=${payload}.${createHmac('sha256', env.DIAM_SESSION_SECRET).update(payload).digest('hex')}`;
+  const oldFetch = globalThis.fetch;
+  const writes = [];
+  let assignment = true, verified = true, linked = false, storageReads = 0;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname.includes('/storage/')) {
+      assert.notEqual(options.method, 'POST');
+      storageReads++;
+      return new Response(verified ? bytes : 'changed');
+    }
+    const table = url.pathname.split('/').at(-1);
+    const query = url.searchParams;
+    if (table === "diam_tenants") return Response.json([{id: tenant}]);
+    if (options.method === 'POST') {
+      const row = JSON.parse(options.body);
+      writes.push({table, row});
+      if (table === 'diam_rubric_evidence_coverage') linked = true;
+      return Response.json([row]);
+    }
+    if (table === 'diam_mission_auditors') return Response.json(assignment ? [{id: 'assigned'}] : []);
+    if (table === 'diam_evidences') {
+      assert.equal(query.get('tenant_id'), `eq.${tenant}`);
+      assert.equal(query.get('mission_id'), `eq.${mid}`);
+    }
+    return Response.json({
+      diam_tenants: [{id: tenant}],
+      diam_users: [{id: 'user', role: 'AUDITOR', status: 'ACTIVE'}],
+      diam_missions: [{id: mid}],
+      diam_questions: [{id: questionId, mission_id: mid}],
+      diam_evidences: [proof],
+      diam_rubric_obligations: [{id: 'obligation', rubric_id: 'rubric'}],
+      diam_rubric_evidence_coverage: linked ? [{id: 'link'}] : []
+    }[table] || []);
+  };
+  const request = (path, options) => worker.fetch(new Request('https://diam.test' + path, {headers: {cookie}, ...options}), env);
+  const content = `/api/evidences/${evidenceId}/content?mission_id=${mid}`;
+  const attach = () => {
+    const form = new FormData();
+    form.set('file', new File([bytes], 'fixture.txt'));
+    form.set('mission_id', mid);
+    form.set('question_id', questionId);
+    return request('/api/evidences', {method: 'POST', body: form});
+  };
+  try {
+    const first = await attach();
+    assert.equal(first.status, 200, await first.clone().text());
+    assert.equal((await first.json()).id, evidenceId);
+    assert.equal((await attach()).status, 200);
+    assert.deepEqual(writes.map(x => x.table), ['diam_rubric_evidence_coverage', 'diam_audit_events']);
+    assert.equal(writes[0].row.question_id, questionId);
+    assert.equal(writes[1].row.details.coverage_state, 'UNCHANGED');
+    assert.equal(storageReads, 0);
+    const direct = await request(content);
+    assert.equal(direct.status, 200);
+    assert.equal(direct.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(await direct.text(), new TextDecoder().decode(bytes));
+    verified = false;
+    assert.equal((await request(content)).status, 409);
+    assignment = false;
+    assert.equal((await request(content)).status, 403);
+    assert.equal(storageReads, 2);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});

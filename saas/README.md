@@ -175,6 +175,35 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.16.0 — Conduite de mission par contrôle (2026-12-04)
+
+La navigation se répartit en trois étapes : **Créer un audit**, **Conduire
+l’audit** et **Éditer le rapport**. Les écrans complémentaires sont
+accessibles dans **Dans cette étape**. Ouvrir une mission amène au premier
+contrôle à examiner, à compléter ou à suivre. On peut aussi ouvrir un autre
+contrôle depuis la liste.
+
+La même fiche montre le test, la question ou demande à l’audité, les pièces
+attendues, le résultat du test et le constat pour les programmes PA, SC et
+personnalisés. Une preuve peut être déposée avant la création du constat, ou
+rattachée depuis le dossier. Une pièce déjà conservée dans la mission est
+réutilisée via le lien normatif lorsqu’une autre exigence la mobilise. Le lien
+ne modifie aucun état de couverture.
+
+L’analyse à la demande rapproche le texte de l’écart et du critère des
+passages repérés dans les preuves liées, en indiquant les pièces ou passages
+qui restent à examiner. La recherche textuelle s’exécute dans le navigateur
+après contrôle des empreintes. Les scans sans texte et les formats non
+lisibles nécessitent une lecture humaine. Le projet de constat est
+modifiable. Seul l’auditeur enregistre la qualification et la décision. Les
+matrices PA, le rapport et le dossier technique conservent leur place dans
+les sous-menus correspondants.
+
+Support Gestion : **D2F-20261108-C70A7D** (référence de suivi DIAM).
+Aucune migration supplémentaire. Schéma requis :
+`202611100001_normative_rubric_model`. Retour arrière applicatif :
+1.15.1 / `39fe3cf6144c6fa7df86fb295518645bdd221ec3`.
+
 ## Version 1.15.1 — Rapport principal synthétique (2026-11-10)
 
 Le rapport principal ne reproduit plus les rubriques sans décision, attestation

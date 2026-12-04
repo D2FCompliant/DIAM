@@ -116,7 +116,7 @@ test("frontend contains document AI review and report workflow controls", async 
   ]) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
-  for (const id of ["topNewMission", "topCreateMission", "topSaveMission", "topOpenMission", "topGlobalLibrary", "topMissionDocuments", "topDgfipFile", "topReport"]) {
+  for (const id of ["topNewMission", "openGuide", "topDgfipFile", "topReport", "auditSubmenu"]) {
     assert.ok(html.includes(`id="${id}"`), `missing top action #${id}`);
   }
   for (const tab of ["dashboard", "mission_form", "admin", "audit", "detail", "documents", "client", "report"]) {
@@ -124,23 +124,16 @@ test("frontend contains document AI review and report workflow controls", async 
     assert.ok(html.includes(`data-panel="${tab}"`), `missing panel ${tab}`);
   }
   assert.match(html, /<th>Applicabilité<\/th>/);
-  assert.match(html, /Admin référentiels/);
+  assert.match(html, /Référentiels et accès/);
 });
 
 test("top cockpit actions are wired to real handlers", async () => {
   const app = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../public/app.js", import.meta.url), "utf8"));
   assert.match(app, /\$\("topNewMission"\)\.onclick = \(\) => prepareNewMission\(\{ blank: true \}\)/);
-  assert.match(app, /\$\("topCreateMission"\)\.onclick = \(\) => run\(createMissionFromTopBar, "createStatus"\)/);
-  assert.match(app, /\$\("topSaveMission"\)\.onclick = \(\) => run\(updateMissionProfile, "createStatus"\)/);
-  assert.match(app, /\$\("topOpenMission"\)\.onclick = \(\) => run\(openSelectedMissionFromTopBar, "createStatus"\)/);
-  assert.match(app, /\$\("topMissionDocuments"\)\.onclick = \(\) => run\(prepareMissionDocuments, "createStatus"\)/);
+  assert.match(app, /\$\("openGuide"\)\.onclick = \(\) => openConduct\(\)/);
+  assert.match(app, /\$\("topReport"\)\.onclick = \(\) => showTab\("report"\)/);
+  assert.match(app, /\$\("generateReport"\)\.onclick = \(\) => run\(generateReport, "reportStatus"\)/);
   assert.match(app, /\$\("adminAddMissionDocs"\)\.onclick = \(\) => run\(prepareMissionDocuments, "adminStatus"\)/);
-  assert.match(app, /function prepareMissionDocuments/);
-  assert.match(app, /Documents mission/);
-  assert.match(app, /async function createMissionFromTopBar/);
-  assert.match(app, /state\.activeTab !== "mission_form"/);
-  assert.match(app, /Aucune mission n’a été créée depuis cet écran/);
-  assert.match(app, /async function openSelectedMissionFromTopBar/);
   assert.match(app, /\$\("showAuditReport"\)\.onclick=\(\)=>showReportArtifact\('audit'\)/);
   assert.match(app, /\$\("showTechnicalDossier"\)\.onclick=\(\)=>showReportArtifact\('technical'\)/);
   assert.match(app, /\$\("printTechnical"\)\.onclick=\(\)=>run\(\(\)=>printReportArtifact\('technical'\)/);
@@ -159,14 +152,17 @@ test("production cockpit keeps global chrome fixed and scrolls inside work windo
     fs.readFile(new URL("../package.json", import.meta.url), "utf8")
   ]);
   const pkg = JSON.parse(pkgRaw);
-  assert.equal(pkg.version, "1.15.1");
-  assert.match(app, /version: "1\.15\.1"/);
-  assert.match(worker, /version: "1\.15\.1"/);
+  assert.equal(pkg.version, "1.16.0");
+  assert.match(app, /version: "1\.16\.0"/);
+  assert.match(worker, /version: "1\.16\.0"/);
   assert.match(app, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   assert.match(worker, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
-  assert.match(html, /Préparer nouvel audit/);
-  assert.match(html, /Créer depuis fiche/);
-  assert.match(html, /Documents mission/);
+  const nav = html.match(/<nav class="tabs auditNavigation"[\s\S]*?<\/nav>/)[0];
+  assert.deepEqual([...nav.matchAll(/data-stage="([^"]+)"/g)].map(match => match[1]), ["create", "conduct", "report"]);
+  assert.match(nav, /<details id="auditSubmenu"/);
+  assert.match(nav, /Créer un audit/);
+  assert.match(nav, /Conduire l’audit/);
+  assert.match(nav, /Éditer le rapport/);
   assert.match(html, /Ajouter documents à la mission ouverte/);
   assert.match(html, /Collaborateurs auditeurs et accès par mission/);
   assert.match(html, /Audit personnalisé \/ référentiel libre/);
@@ -237,7 +233,7 @@ test("worker exposes a public D2F marketplace manifest without secrets", async (
   assert.match(readme, /Publication marketplace D2F Compliant/);
   assert.match(readme, /\.well-known\/d2f-marketplace-app\.json/);
   assert.equal(manifest.id, "d2f-diam-saas");
-  assert.equal(manifest.version, "1.15.1");
+  assert.equal(manifest.version, "1.16.0");
   assert.equal(manifest.security.secretsExposed, false);
   assert.equal(manifest.security.missionScopedAuditorAccess, true);
   assert.match(manifest.endpoints.apiManifest, /\/api\/marketplace\/app$/);

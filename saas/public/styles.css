@@ -156,21 +156,6 @@ h4 { margin-bottom: 8px; color: #243b5a; }
   backdrop-filter: blur(14px);
   overflow-x: auto;
 }
-.actionBar {
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 19;
-  display: flex;
-  gap: 7px;
-  padding: 6px 22px;
-  background: rgba(255, 255, 255, .92);
-  border-bottom: 1px solid rgba(216, 222, 232, .92);
-  box-shadow: 0 8px 22px rgba(16, 24, 40, .06);
-  overflow-x: auto;
-}
-.actionBar button {
-  white-space: nowrap;
-}
 .tab {
   background: white;
   color: #344054;
@@ -364,8 +349,6 @@ h4 { margin-bottom: 8px; color: #243b5a; }
 }
 body.limitedUser [data-tab="admin"],
 body.limitedUser #topNewMission,
-body.limitedUser #topCreateMission,
-body.limitedUser #topGlobalLibrary,
 body.limitedUser #createMission,
 body.limitedUser #deleteMission,
 body.limitedUser [data-delete-mission],
@@ -650,15 +633,33 @@ body.technologyTheme{--ink:#102536;--muted:#617486;--line:#d4e0e8;--brand:#0869d
 .technologyTheme button{border-radius:10px}.technologyTheme .tabs{background:#fff;padding:12px 28px;border-bottom:1px solid var(--line)}
 .technologyTheme .tab{border:0;box-shadow:none;background:transparent;color:var(--muted)}.technologyTheme .tab.active{background:#eaf3ff;color:#0869d8}
 .technologyTheme .card{box-shadow:0 8px 24px rgba(16,37,54,.04)}.technologyTheme .card::before{display:none}
-.guidedMode .tabs [data-tab]:not([data-tab="guide"]):not([data-tab="dashboard"]):not([data-tab="admin"]):not([data-tab="mission_form"]):not(.active){display:none}
-.guidedMode .actionBar{display:none}#toggleExpert{margin-left:auto;order:100}
-.auditGuide{padding:32px!important}.guideHero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:36px;align-items:center;padding:24px 12px 36px;background:radial-gradient(circle at 90% 0%,#dcf3f3,transparent 65%)}
-.guideHero h2{font-size:clamp(30px,3.5vw,56px);line-height:1.06;letter-spacing:-.045em;margin:14px 0 20px}.guideHero h2 span{color:#087a61}.guideHero p{max-width:680px;color:var(--muted);font-size:16px;line-height:1.6}
-.guideHero aside{border-radius:22px;background:#082f43;color:#fff;padding:28px}.guideHero aside strong{font-size:21px}.guideHero aside p{color:#c1d7e3;font-size:14px}.guideHero aside button{background:#fff;color:#082f43}
-.guideMissionPicker{display:flex;align-items:end;gap:12px;padding:24px 0;border-top:1px solid var(--line)}.guideMissionPicker label{flex:1;margin:0}.guideMissionPicker button{min-height:42px}
-#guideSteps{display:grid;gap:12px}.guideStep{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:20px;align-items:center;padding:24px;border:1px solid var(--line);border-radius:14px;background:#fff}.guideNumber{font-size:14px;font-weight:800;color:#0869d8;align-self:start;margin-top:4px}.guideStep h3{font-size:19px;margin:0 0 6px}.guideStep p{margin:4px 0;line-height:1.55}.guideStep .guideState{font-size:13px;color:#617486}.guideStep button{min-width:190px}
+.technologyTheme .auditNavigation { overflow: visible; flex-wrap: wrap; gap: 6px; }
+.auditSubmenu { position: relative; margin-left: auto; align-self: center; }
+.auditSubmenu summary { padding: 8px 10px; cursor: pointer; color: #183b53; }
+.auditMenuItems {
+  position: absolute; top: 100%; right: 0; z-index: 25;
+  width: min(290px, 85vw); max-height: min(55vh, 430px); overflow: auto;
+  padding: 6px; background: white; border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 12px 32px #17334d24;
+}
+.auditMenuItems .tab { display: block; text-align: left; width: 100%; white-space: normal; }
+.auditMenuItems .tab:hover { background: #edf5fc; }
+.clientPortal .auditNavigation { display: none; }
+.guideMissionPicker { display: flex; align-items: end; gap: 12px; padding: 16px 0; }
+.guideMissionPicker label { flex: 1; min-width: 0; margin: 0; }
+.guideMissionPicker button { min-height: 42px; }
 .dossierDocument{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:16px;align-items:center;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}.dossierDocument label{display:flex;gap:12px;align-items:center;margin:0}.dossierDocument input[type=checkbox]{width:auto;flex:0 0 auto}.dossierDocument span{overflow-wrap:anywhere}
-@media(max-width:850px){.guideHero{grid-template-columns:1fr;gap:20px}.guideStep{grid-template-columns:28px 1fr;padding:18px;gap:12px}.guideStep button{grid-column:2;justify-self:start}.guideMissionPicker{flex-wrap:wrap}.guideMissionPicker label{flex-basis:100%}.dossierDocument{grid-template-columns:1fr}.auditGuide{padding:18px!important}.technologyTheme .topbar{padding:16px}}
+@media (max-width: 850px) {
+  .guideMissionPicker { flex-wrap: wrap; }
+  .guideMissionPicker label { flex-basis: 100%; }
+  .dossierDocument { grid-template-columns: 1fr; }
+  .technologyTheme .topbar { padding: 16px; }
+}
+@media (max-width: 550px) {
+  .technologyTheme .auditNavigation { padding: 8px 10px; }
+  .auditNavigation .tab { white-space: normal; }
+}
+
 .referenceBadge{display:block;font-weight:400;color:#617486;margin-top:4px}.referenceAdministration{margin-bottom:24px}.referenceAdministration small{overflow-wrap:anywhere}.referenceAdministration table{table-layout:fixed}
 
 /* DIAM product banner: official supplied icon and legal publisher identity. */
@@ -697,3 +698,24 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
 .controlDocuments summary { cursor:pointer; font-weight:700; }
 .controlDocuments select { max-width:100%; }
 .rubricAxes{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:14px;margin:16px 0}.rubricMatrix{min-width:1700px}.rubricMatrix td{vertical-align:top}.rubricMatrix textarea{min-width:240px;min-height:74px}.rubricMatrix select{min-width:170px}.rubricMatrix small{display:block;margin-top:8px;color:#5f7185}.rubricEvidence,.rubricAttestation{margin-top:24px;padding:20px;border:1px solid #cfdeed;border-radius:16px;background:#f7fbff}.notice.danger{border-color:#d92d20;background:#fff4f2;color:#7a271a}.rubricAttestation .grid,.rubricEvidence .grid{align-items:start}@media(max-width:900px){.rubricAxes{grid-template-columns:1fr}}
+
+
+.controlHeading { margin: 16px 0 20px; }
+.controlHeading h3 { font-size: clamp(20px, 3vw, 29px); margin: 4px 0 6px; }
+.controlHeading details { margin-top: 12px; }
+.controlHeading summary, .controlDocuments summary { cursor: pointer; color: #174979; font-weight: 650; }
+.controlSteps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.controlStep { padding: 16px; background: #f7fafe; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.controlStepFull { grid-column: 1 / -1; }
+#detailCard .controlStep h4 { margin: 0 0 8px; }
+#detailCard .controlStep .auditProposal h4 { margin-top: 14px; }
+#detailCard .controlStep p, #linkedControlEvidence ul { white-space: pre-wrap; }
+#linkedControlEvidence h5 { margin-bottom: 4px; }
+#linkedControlEvidence ul { margin: 0 0 12px; }
+#detailCard .controlStep label { min-width: 0; }
+#detailCard .controlStep input[type=file] { max-width: 100%; }
+#detailCard .controlStep select, #controlJump { text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .controlSteps, .controlSteps .twoCols { grid-template-columns: minmax(0, 1fr); }
+  .controlStep { padding: 12px; }
+}

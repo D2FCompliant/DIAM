@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./report.css" />
   </head>
-  <body class="guidedMode technologyTheme">
+  <body class="technologyTheme">
     <header class="topbar productHeader">
       <div class="brandBlock">
         <img class="diamProductIcon" src="./images/diam-icon.png" width="60" height="60" alt="DIAM" />
@@ -33,42 +33,47 @@
       </form>
     </section>
 
-    <nav class="tabs" aria-label="Navigation DIAM">
-      <button class="tab" data-tab="guide" id="openGuide" type="button">Conduire mon audit</button>
-      <button id="toggleExpert" class="tab" type="button">Tous les écrans</button>
-      <button class="tab active" data-tab="dashboard" type="button">Pilotage</button>
-      <button class="tab" data-tab="mission_form" type="button">Fiche mission</button>
-      <button class="tab" data-tab="planning" id="openAuditPlanning" type="button">Lettre et plan d’audit</button>
-      <button class="tab" data-tab="admin" id="openReferenceAdmin" type="button">Admin référentiels</button>
-      <button class="tab" data-tab="audit" type="button">Chaîne d’audit</button>
-      <button class="tab" data-tab="rubrics" type="button">Rubriques normatives</button>
-      <button class="tab" data-tab="lifecycle" id="openLifecycle" type="button">Cycles de vie</button>
-      <button class="tab" data-tab="cyber" id="openCyber" type="button">Cybersécurité</button>
-      <button class="tab" data-tab="detail" type="button">Contrôle sélectionné</button>
-      <button class="tab" data-tab="dossier" id="openDossier" type="button">Préparation d’audit</button>
-      <button class="tab" data-tab="documents" type="button">Dossier documentaire</button>
-      <button class="tab" data-tab="client" type="button">Espace client</button>
-      <button class="tab" data-tab="report" type="button">Rapport DGFiP</button>
-    </nav>
-
-    <nav class="actionBar" aria-label="Actions rapides DIAM">
-      <button id="topNewMission" type="button">Préparer nouvel audit</button>
-      <button id="topCreateMission" type="button">Créer depuis fiche</button>
-      <button id="topSaveMission" class="secondary" type="button">Enregistrer fiche</button>
-      <button id="topOpenMission" class="secondary" type="button">Ouvrir sélection</button>
-      <button id="topGlobalLibrary" class="secondary" type="button">Référentiels / CR</button>
-      <button id="topMissionDocuments" class="secondary" type="button">Documents mission</button>
-      <button id="topDgfipFile" class="secondary" type="button">Dossier DGFiP</button>
-      <button id="topReport" type="button">Rapport</button>
+    <nav class="tabs auditNavigation" aria-label="Navigation DIAM">
+      <button class="tab" id="topNewMission" data-stage="create" type="button">Créer un audit</button>
+      <button class="tab" id="openGuide" data-stage="conduct" type="button">Conduire l’audit</button>
+      <button class="tab" id="topReport" data-stage="report" type="button">Éditer le rapport</button>
+      <details id="auditSubmenu" class="auditSubmenu">
+        <summary>Dans cette étape</summary>
+        <div class="auditMenuItems">
+          <div data-menu-group="create" hidden>
+            <button class="tab" data-tab="mission_form" type="button">Fiche mission</button>
+            <button class="tab" data-tab="planning" id="openAuditPlanning" type="button">Lettre et plan d’audit</button>
+            <button class="tab" data-tab="admin" id="openReferenceAdmin" type="button">Référentiels et accès</button>
+            <button class="tab" id="topDgfipFile" type="button">Dossier DGFiP</button>
+          </div>
+          <div data-menu-group="conduct">
+            <button class="tab" data-tab="guide" type="button">Choisir un audit</button>
+            <button class="tab" data-tab="detail" type="button">Contrôle en cours</button>
+            <button class="tab" data-tab="audit" type="button">Liste des contrôles et constats</button>
+            <button class="tab" data-tab="dashboard" type="button">Pilotage</button>
+            <button class="tab" data-tab="documents" type="button">Dossier documentaire</button>
+            <button class="tab" data-tab="dossier" id="openDossier" type="button">Préparation documentaire</button>
+            <button class="tab" data-tab="rubrics" type="button">Rubriques normatives</button>
+            <button class="tab" data-tab="lifecycle" id="openLifecycle" type="button">Cycles de vie</button>
+            <button class="tab" data-tab="cyber" id="openCyber" type="button">Cybersécurité</button>
+            <button class="tab" data-tab="client" type="button">Espace client</button>
+          </div>
+          <div data-menu-group="report" hidden>
+            <button class="tab" data-tab="report" type="button">Rapport et dossier technique</button>
+          </div>
+        </div>
+      </details>
     </nav>
 
     <main class="layout">
       <section class="card wide" data-panel="planning" hidden><h2>Lettre de mission et plan d’audit</h2><p>Prépare la mission, les séances et les participants. Le client confirme son organisation dans son espace.</p><div id="auditPlanning"></div></section>
       <section class="card wide auditGuide" data-panel="guide" hidden>
-        <div class="guideHero"><div><p class="eyebrow dark">DIAM · Votre parcours d’audit</p><h2>Conduisez votre audit.<br><span>Une étape à la fois.</span></h2><p>Retrouvez les sources utiles, les actions à mener et les points restant à traiter. Les exigences conservent leur libellé ; les propositions de l’IA sont soumises à votre revue.</p></div><aside><strong>Votre mission</strong><p id="guideMissionName"></p><p>Exigence → source → contrôle → constat → réponse client → contre-test → rapport.</p><button id="refreshGuide" class="secondary" type="button">Actualiser l’avancement</button></aside></div>
-        <div class="guideMissionPicker"><label>Mission existante<select id="guideMissionSelect"></select></label><button id="guideOpenMission" type="button">Ouvrir cette mission</button><button id="guideNewMission" class="secondary" type="button">Créer une mission</button></div>
-        <p id="guideStatus" class="status" role="status"></p><div id="guideSteps"></div>
-        <p class="muted">L’avancement décrit les enregistrements de DIAM. Il ne remplace pas la revue de couverture du référentiel ni la validation de l’auditeur.</p>
+        <h2>Ouvrir une mission</h2>
+        <div class="guideMissionPicker">
+          <label>Mission existante <select id="guideMissionSelect"></select></label>
+          <button id="guideOpenMission" type="button">Ouvrir cette mission</button>
+        </div>
+        <p id="guideStatus" class="status" role="status"></p>
       </section>
 
       <section class="card wide dashboardHero" data-panel="dashboard">
@@ -283,7 +288,6 @@
           <button id="openMission">Ouvrir mission</button>
           <button id="copyClientLink">Copier lien client</button>
           <button id="reload">Rafraîchir</button>
-          <button id="generateReport">Générer rapport DGFiP</button>
           <button id="deleteMission" class="secondary">Supprimer mission</button>
         </div>
         <div class="opinion" id="opinion"></div>
@@ -351,63 +355,84 @@
           <div class="row"><button id="controlPrevious" class="secondary" type="button">← Précédent</button><button id="controlList" class="secondary" type="button">Liste des contrôles</button><button id="controlNext" class="secondary" type="button">Suivant →</button><button id="controlSaveNext" type="button">Enregistrer et suivant →</button></div>
           <p id="actionStatus" class="status" role="status" aria-live="polite"></p>
         </div>
-        <div id="detailEmpty" class="muted">Sélectionne une ligne dans la chaîne d'audit.</div>
+        <div id="detailEmpty" class="muted">Ouvre une mission contenant des contrôles.</div>
         <div id="detail" hidden>
-          <h3 id="detailTitle"></h3><div id="controlDocuments" class="controlDocuments"></div>
-          <div class="twoCols">
-            <div>
-              <h4 id="requirementLabel">Exigence du référentiel</h4>
+          <div class="controlHeading">
+            <p class="eyebrow dark" id="controlChapter"></p>
+            <h3 id="detailTitle"></h3>
+            <p id="controlReason" role="status"></p>
+            <details>
+              <summary id="requirementLabel">Exigence du référentiel</summary>
+              <p id="controlSource" class="muted"></p>
               <p id="requirement"></p>
-              <h4>Preuves attendues</h4>
-              <p id="expectedEvidence"></p>
-              <h4>Applicabilité / cadrage</h4>
               <p id="applicabilityNote" class="notice"></p>
-              <h4>Checklist auditeur</h4>
-              <ul id="checklist"></ul>
-            </div>
-            <div>
-              <h4>Réponse client / analyse</h4>
-              <label>Statut
-                <select id="answerStatus">
-                  <option value="NOT_STARTED">À examiner</option>
-                  <option value="COMPLIANT">Conforme</option>
-                  <option value="PARTIALLY_COMPLIANT">Partiellement conforme</option>
-                  <option value="NON_COMPLIANT">Non conforme</option>
-                  <option value="NOT_APPLICABLE">Non applicable</option>
-                </select>
-              </label>
-              <label>Réponse client <textarea id="clientAnswer"></textarea></label>
-              <label>Analyse auditeur <textarea id="auditorAnalysis"></textarea></label>
-              <button id="saveAnswer">Enregistrer réponse</button>
-            </div>
+            </details>
           </div>
 
-          <hr />
-          <div class="twoCols">
-            <div>
-              <h4>Constat et qualification</h4>
-              <label>Synthèse constat <textarea id="findingSummary" rows="8"></textarea></label>
-              <label>Qualification retenue
-                <select id="retainedQualification">
-                  <option value="LOW">Faible</option><option value="MEDIUM">Moyenne</option><option value="HIGH">Élevée</option><option value="CRITICAL">Critique</option>
-                </select>
-              </label>
-              <label>Recommandation <textarea id="recommendation"></textarea></label>
-              <button id="saveFinding">Créer / mettre à jour constat</button>
+          <div class="controlSteps">
+            <section class="controlStep" aria-labelledby="controlTestHeading">
+              <h4 id="controlTestHeading">Que dois-je faire ?</h4>
+              <p id="controlMethod"></p>
+              <div id="controlSpecialized" class="row" hidden></div>
+              <label>Résultat du test, écart observé et limites <textarea id="auditorAnalysis"></textarea></label>
+            </section>
+            <section class="controlStep" aria-labelledby="controlRequestHeading">
+              <h4 id="controlRequestHeading">Que dois-je demander ?</h4>
+              <p id="controlQuestion"></p>
+              <label>Réponse de l’audité <textarea id="clientAnswer"></textarea></label>
+            </section>
+            <section class="controlStep controlStepFull" aria-labelledby="controlProofHeading">
+              <h4 id="controlProofHeading">Quelles preuves collecter et joindre à l’exigence ?</h4>
+              <p id="expectedEvidence"></p>
+              <div id="controlDocuments" class="controlDocuments"></div>
               <div class="row">
-                <select id="findingStatus">
-                  <option value="OPEN">Ouvert</option><option value="IN_REVIEW">En revue</option><option value="CLOSED">Clôturé</option>
-                </select>
-                <button id="closeFinding">Mettre à jour traitement</button>
+                <label>Nouvelle preuve <input id="evidenceFile" type="file" multiple /></label>
+                <button id="uploadEvidence" class="secondary" type="button">Verser et rattacher au contrôle</button>
               </div>
-            </div>
-            <div>
-              <h4>Preuve liée au constat</h4>
-              <p class="muted">Ajoute la pièce qui étaye le constat. DIAM conserve son empreinte et son lien avec ce contrôle.</p>
-              <input id="evidenceFile" type="file" />
-              <button id="uploadEvidence">Verser et lier au constat</button>
+              <div id="linkedControlEvidence"></div>
+            </section>
 
-            </div>
+            <section class="controlStep controlStepFull" aria-labelledby="controlFindingHeading">
+              <h4 id="controlFindingHeading">Analyser l’écart et rédiger le constat</h4>
+              <button id="analyzeControlGap" class="secondary" type="button">Analyser l’écart et les preuves liées</button>
+              <div id="controlGapProposal" hidden aria-live="polite"></div>
+              <button id="useControlGapProposal" class="secondary" type="button" hidden>Reprendre le projet dans le constat</button>
+              <div class="twoCols">
+                <div>
+                  <label>Décision de l’auditeur
+                    <select id="answerStatus">
+                      <option value="NOT_STARTED">À examiner</option>
+                      <option value="COMPLIANT">Conforme</option>
+                      <option value="PARTIALLY_COMPLIANT">Partiellement conforme</option>
+                      <option value="NON_COMPLIANT">Non conforme</option>
+                      <option value="NOT_APPLICABLE">Non applicable</option>
+                    </select>
+                  </label>
+                  <button id="saveAnswer" type="button" class="secondary">Enregistrer le résultat</button>
+                </div>
+                <div>
+                  <label>Synthèse du constat <textarea id="findingSummary" rows="7"></textarea></label>
+                  <label>Qualification retenue
+                    <select id="retainedQualification">
+                      <option value="LOW">Faible</option><option value="MEDIUM">Moyenne</option>
+                      <option value="HIGH">Élevée</option><option value="CRITICAL">Critique</option>
+                    </select>
+                  </label>
+                  <label>Recommandation <textarea id="recommendation"></textarea></label>
+                  <button id="saveFinding" type="button" class="secondary">Enregistrer le constat</button>
+                  <div class="row">
+                    <label>Traitement du constat
+                      <select id="findingStatus">
+                        <option value="OPEN">Ouvert</option>
+                        <option value="IN_REVIEW">En revue</option>
+                        <option value="CLOSED">Clôturé</option>
+                      </select>
+                    </label>
+                    <button id="closeFinding" type="button" class="secondary">Mettre à jour le traitement</button>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
@@ -544,7 +569,9 @@
         <p id="cyberStatus" class="status"></p><div id="cyberEditor"></div>
       </section>
       <section class="card wide" id="reportCard" data-panel="report" hidden>
-        <h2>Livrables d’audit — modèle D2F Compliant</h2>
+        <h2>Rapport et dossier technique</h2>
+        <button id="generateReport" type="button">Générer le rapport d’audit</button>
+        <p class="status" id="reportStatus" role="status"></p>
         <div class="reportTools"><button id="openLifecycleReport">Préparer les cycles de vie</button><button id="loadLastReport">Relire le dernier rapport enregistré</button><button id="showAuditReport">Voir le rapport d’audit</button><button id="showTechnicalDossier">Voir le dossier technique</button></div>
         <div class="reportTools"><button id="printReport" type="button">Exporter le rapport en PDF</button><button id="printTechnical" type="button">Exporter le dossier technique en PDF</button><button id="downloadReport">Télécharger le rapport HTML</button><button id="downloadTechnical">Télécharger le dossier technique HTML</button></div>
         <div id="report"></div>

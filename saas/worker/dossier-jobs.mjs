@@ -1,4 +1,4 @@
-import {DOCUMENTARY_VERSION,validateExtractions,documentaryReview} from './documentary-review.mjs';
+import {DOCUMENTARY_VERSION,validateExtractions,documentaryReview} from '../public/documentary-review.mjs';
 import {reviewTargets,selectReviewDocuments,fingerprintReview,launchReview,openAIRequest,cleanupReviewFiles,validateReview} from './dossier-review.mjs';
 import {sha256} from './lifecycle-store.mjs';
 const uuid = h => `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
