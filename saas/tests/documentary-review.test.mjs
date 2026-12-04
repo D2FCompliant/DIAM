@@ -28,8 +28,56 @@ test('a finding draft anchors the stated gap in each linked proof and flags unre
   ]);
   assert.match(proposal.requirement, /Référentiel §3/);
   assert.match(proposal.observation, /absents du journal/);
-  assert.match(proposal.observation, /EVD-1.*repère 2.*aucun échec/);
+  assert.match(proposal.observation, /EVD-1.*ligne 1.*aucun échec/);
   assert.match(proposal.observation, /EVD-2.*aucun texte lisible/);
   assert.match(proposal.observation, /EVD-3.*Empreinte modifiée/);
   assert.match(proposal.conclusion, /par l’auditeur/);
+});
+
+test('DIAM cites the decisive last sentence of the exact production regression instead of its introduction', () => {
+  const skipped = 'Conversion CII vers UBL, lot synthétique QA-001.';
+  const expected = 'Le journal de conversion CII vers UBL signale que l’identifiant de ligne de la facture source QA-001 est absent de la facture cible.';
+  const observation = 'RECETTE FICTIVE QA-001. Sur cette conversion CII vers UBL, l’identifiant de ligne de la facture source est absent de la facture cible.';
+  const doc = {id: 'qa', sha256: 'c'.repeat(64), number: 'EVD-QA', original_name: 'journal.txt'};
+  const text = `RECETTE DIAM 1.16.0 — Données intégralement fictives.\r\n${skipped}\r\n${expected}\r\n`;
+  const result = controlGapProposal({reference: 'DGFiP-1.1'}, observation, [{doc, extraction: {pages: [{page: 1, text}]}}]);
+  const [citation] = result.citations;
+  assert.equal(result.citations.length, 1);
+  assert.equal(citation.excerpt, expected);
+  assert.equal(text.slice(citation.start, citation.end), expected);
+  assert.equal(citation.source_sha256, doc.sha256);
+  assert.deepEqual(citation.from, {line: 3, column: 1});
+  assert.deepEqual(citation.to, {line: 3, column: expected.length});
+  assert.match(result.observation, /Étaye l’écart, ligne 3, caractères/);
+  assert.ok(!result.observation.includes(skipped));
+});
+
+test('support and contradiction in the same PDF remain distinct, with the exact PDF page and extracted coordinates', () => {
+  const doc = {id: 'both', number: 'EVD-DEUX', original_name: 'rejouer.pdf'};
+  const gap = 'QA-001 : l’identifiant de ligne de la facture cible est absent dans la conversion CII vers UBL.';
+  const supports = 'La facture cible QA-001 est produite par conversion CII vers UBL : l’identifiant de ligne est absent.';
+  const contradicts = 'La facture cible QA-001 contient l’identifiant de ligne après la conversion CII vers UBL.';
+  const unrelated = 'La facture cible QA-002 contient l’identifiant de ligne après la conversion CII vers UBL.';
+  const pages = [{page: 1, text: unrelated}, {page: 5, text: '50. ' + supports}, {page: 7, text: '  ' + contradicts}];
+  const result = controlGapProposal({reference: 'SC-EX-1.8'}, gap, [{doc, extraction: {pages}}]);
+  assert.deepEqual(result.citations.map(c => [c.direction, c.page]), [['SUPPORTS', 5], ['CONTRADICTS', 7]]);
+  for (const citation of result.citations) {
+    assert.equal(pages.find(p => p.page === citation.page).text.slice(citation.start, citation.end), citation.excerpt);
+  }
+  assert.match(result.observation, /Contredit l’écart, page 7, ligne 1 du texte extrait, caractères 3–/);
+  assert.ok(!result.observation.includes(unrelated));
+});
+
+test('a DOCX uses its paragraph index and a factual measurement is quoted without inferring a decision', () => {
+  const text = 'Le journal des archives enregistre une durée de conservation de 3 ans.';
+  const doc = {id: 'word', original_name: 'annexe.docx'};
+  const result = controlGapProposal({reference: '§6.1.1'}, 'La durée de conservation des archives est de 6 ans.', [
+    {doc, extraction: {pages: [{page: 14, text}]}},
+    {doc: {id: 'title', original_name: 'sommaire.txt'}, extraction: {pages: [{page: 1, text: 'Durée de conservation des archives.'}]}}
+  ]);
+  assert.equal(result.citations.length, 1);
+  assert.equal(result.citations[0].direction, 'REVIEW');
+  assert.equal(result.citations[0].excerpt, text);
+  assert.match(result.observation, /Passage à rapprocher de l’écart, paragraphe 14/);
+  assert.match(result.observation, /sommaire.txt — aucun passage probant/);
 });

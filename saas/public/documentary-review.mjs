@@ -1,3 +1,4 @@
+import {locateGapEvidence, proofLocator} from './control-evidence.mjs';
 import {FINDING_MODEL} from './audit-proposal.mjs';
 // Deterministic documentary retrieval. This module never invokes an AI provider.
 export const DOCUMENTARY_VERSION='diam-documentary-3';
@@ -7,13 +8,13 @@ const cleanCriterion=s=>String(s||'').replace(/^\[[^\]]*\]\s*/,'').replace(/\[Co
 const compact=s=>normalized(s).replace(/\s+/g,' ').trim();
 const tokens=s=>[...new Set((normalized(s).match(/[a-z0-9][a-z0-9_-]{2,}/g)||[]).filter(t=>!stop.has(t)))];
 export function validateExtractions(input,documents){if(!Array.isArray(input)||input.length!==documents.length)throw Error('Extraction attendue pour chaque document sélectionné.');const seen=new Set();let size=0;return input.map(x=>{const d=documents.find(d=>d.id===x.document_id);if(!d||seen.has(d.id)||x.source_sha256!==d.sha256)throw Error('Extraction étrangère, dupliquée ou périmée.');seen.add(d.id);if(!Array.isArray(x.pages)||!x.pages.length||x.pages.length>3000)throw Error('Nombre de pages invalide : maximum 3 000 par document et par extraction.');const pages=x.pages.map((p,i)=>{if(p.page!==i+1||typeof p.text!=='string'||p.text.length>150000)throw Error('Pages non séquentielles ou texte trop volumineux.');size+=p.text.length;if(size>10000000)throw Error('Lot extrait supérieur à 10 millions de caractères : divise le dossier en lots cohérents.');return {page:p.page,text:p.text};});return {document_id:d.id,source_sha256:d.sha256,extractor:String(x.extractor||'Extraction déclarée').slice(0,100),pages};});}
-function passages(target,docs,indexes,{criterion=false,allowNamedDocument=true,minimumTerms=3}={}){
+function passages(target,docs,indexes,{criterion=false}={}){
  const terms=tokens(cleanCriterion(target.expected||target.requirement||'')+' '+cleanCriterion(target.title)).filter(t=>!['referentiel','controle','logiciel','audit','nf525','document','exigences','partie','annexe','version','utilisation','premiere','depuis','debut','cas','notamment','permet','permettre','pouvoir','systeme','est-ce','respecte','obligation','comment','mettez','oeuvre','dispositions','relatives'].includes(t)),out=[];
- const threshold = Math.min(minimumTerms, Math.max(2, terms.length));
+ const threshold = Math.min(3, Math.max(2, terms.length));
  const ref=String(target.source?.match(/EX-[\d.]+/i)?.[0]||target.control||target.id||'').replace(/^§/,'');
  for(const doc of docs){const index=indexes.find(x=>x.document_id===doc.id);if(!index)continue;
   // The stored requirement identifies the original reference file, not every library file.
-  const namedDocument=allowNamedDocument&&!criterion&&[...cleanCriterion(target.expected||'').matchAll(/\(([A-Z]{3,8})\)/g)].some(m=>new RegExp('(?:^|[/! _-])'+m[1]+'(?:[_. -]|$)','i').test(doc.original_name));
+  const namedDocument=!criterion&&[...cleanCriterion(target.expected||'').matchAll(/\(([A-Z]{3,8})\)/g)].some(m=>new RegExp('(?:^|[/! _-])'+m[1]+'(?:[_. -]|$)','i').test(doc.original_name));
   const sourceTitle=String(target.expected||'').match(/^\[([^—]+) —/)?.[1]?.trim();
   if(criterion&&sourceTitle&&!normalized(doc.original_name).includes(normalized(sourceTitle)))continue;
   for(const p of index.pages){const plain=normalized(p.text),matches=terms.filter(t=>plain.includes(t));
@@ -66,41 +67,34 @@ export function documentaryReview(targets,documents,indexes,context={}){
  return {summary:`${items.filter(i=>i.sources.length).length} propositions documentaires sourcées ; ${items.filter(i=>!i.sources.length).length} contrôles nécessitent des pièces ou un examen complémentaire.`,notice:'Propositions à revoir et valider par l’auditeur. Les déclarations citées ne valent pas résultat de test. Les décisions existantes restent inchangées.',limitations,items,additional_requirements:[],engine:DOCUMENTARY_VERSION,finding_model:FINDING_MODEL};
 }
 
-// Compare the auditor's stated gap to each linked proof. Term matches locate material
-// to review, while the auditor decides whether it supports, qualifies or refutes the gap.
+// Analysis of a control uses the auditor’s observation. General dossier
+// preparation continues to locate declarations about the reference criterion.
 export function controlGapProposal(control, observation, proofs) {
   const requirement = control.attendu_dgfip || control.question;
-  const target = {
-    id: control.question_id,
-    control: control.reference,
-    source: control.source,
-    title: control.question,
-    expected: requirement
-  };
-  const excerptFor = (target, doc, index) => passages(
-    target, [doc], [{...index, document_id: doc.id}], {allowNamedDocument: false, minimumTerms: 2}
-  )[0];
+  const citations = [];
   const material = proofs.map(({doc, extraction, error}) => {
     const label = [doc.number, doc.original_name].filter(Boolean).join(' · ');
     if (!extraction) return `${label} — lecture à compléter (${error || 'lecture indisponible'}).`;
     if (!extraction.pages.some(page => page.text.trim())) return `${label} — aucun texte lisible. Examiner l’original ou fournir une transcription.`;
 
-    const gap = excerptFor({...target, title: '', expected: observation}, doc, extraction);
-    const criterion = excerptFor(target, doc, extraction);
-    const relevant = [
-      gap && ['Écart signalé', gap],
-      criterion && (criterion.page !== gap?.page || criterion.excerpt !== gap?.excerpt) && ['Exigence', criterion]
-    ].filter(Boolean);
-    if (!relevant.length) return `${label} — aucun passage correspondant repéré. La pièce reste à examiner.`;
-    return relevant.map(([topic, match]) =>
-      `${label} — ${topic}, repère ${match.page} : « ${match.excerpt.trim()}${match.truncated ? ' […]' : ''} »`
+    const passages = locateGapEvidence(observation, doc, extraction);
+    if (!passages.length) return `${label} — aucun passage probant repéré pour l’écart. La pièce reste à examiner.`;
+    citations.push(...passages);
+    const labels = {
+      SUPPORTS: 'Étaye l’écart',
+      CONTRADICTS: 'Contredit l’écart',
+      REVIEW: 'Passage à rapprocher de l’écart'
+    };
+    return passages.map(citation =>
+      `${label} — ${labels[citation.direction]}, ${proofLocator(citation)} : « ${citation.excerpt} »`
     ).join('\n');
   });
   const action = 'Vérifier les passages dans leur contexte, consigner pour chaque pièce si elle corrobore, nuance ou contredit l’écart, puis demander les éléments manquants à l’audité.';
   return {
     requirement: [control.source, requirement].filter(Boolean).join('\n'),
     observation: `Écart signalé par l’auditeur : ${observation}\n\nRapprochement documentaire :\n${material.join('\n\n')}`,
-    limits: ['Les rapprochements textuels servent au repérage. Le périmètre, la période et la portée probante des pièces restent à vérifier.'],
+    citations,
+    limits: ['Le sens affiché résulte d’un rapprochement textuel. Vérifier la portée des citations, le périmètre et la période dans les originaux.'],
     risk: 'À qualifier par l’auditeur au regard de l’exigence et du résultat du test.',
     action,
     contradictory: 'À renseigner à partir de la réponse de l’audité.',

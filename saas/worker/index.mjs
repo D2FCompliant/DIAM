@@ -20,13 +20,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.16.0",
-  release: "Conduite de mission par contrôle",
+  version: "1.16.1",
+  release: "Citations précises des preuves",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-04",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Ouverture du travail à traiter, rattachement des preuves et projet de constat dans la même fiche"
+  lastChange: "Sélection des passages liés à l’écart et repères de citation exacts"
 };
 
 const D2F_BUSINESS_SUITE = {

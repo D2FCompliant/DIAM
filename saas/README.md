@@ -175,6 +175,22 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.16.1 — Citations précises des preuves (2026-12-04)
+
+Le projet de constat conserve la dernière phrase d’un fichier même lorsque
+celui-ci se termine par un saut de ligne. Pour chaque preuve liée, il cherche
+les passages qui répondent à l’écart saisi. Les formulations explicitement
+concordantes et opposées sont citées séparément. Les rapprochements ambigus
+restent à examiner. Si aucun passage probant n’est repéré, DIAM le signale.
+
+Les citations reproduisent le texte extrait, avec les lignes et les caractères
+du fichier texte, la page physique du PDF ou le numéro de paragraphe extrait
+du DOCX. L’auditeur vérifie les citations et conserve la décision de conformité.
+Les scans sans texte restent à examiner dans l’original.
+
+Support Gestion **D2F-20261108-C70A7D**. Aucune migration. Retour arrière
+applicatif vers 1.16.0 / `3a96358eea9068430b87756c653af10129ee8be9`.
+
 ## Version 1.16.0 — Conduite de mission par contrôle (2026-12-04)
 
 La navigation se répartit en trois étapes : **Créer un audit**, **Conduire
