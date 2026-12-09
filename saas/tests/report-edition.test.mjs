@@ -126,7 +126,7 @@ test("the translation download only accepts pinned static assets and sends no re
     assert.equal(calls.length,0);
     const result = await worker.fetch(new Request(origin+path,{headers:{cookie:"fixture"}}),{});
     assert.equal(await result.text(),"model");
-    assert.deepEqual(calls,[{url:"https://bergamot.s3.amazonaws.com/models/fren/vocab.fren.spm",options:{redirect:"error"}}]);
+    assert.deepEqual(calls,[{url:"https://bergamot.s3.amazonaws.com/models/fren/vocab.fren.spm",options:{redirect:"manual"}}]);
     assert.doesNotMatch(result.headers.get("content-security-policy"),/wasm-unsafe-eval/);
   } finally {
     globalThis.fetch=originalFetch;
