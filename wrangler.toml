@@ -3,9 +3,12 @@ main = "saas/worker/index.mjs"
 compatibility_date = "2026-09-02"
 keep_vars = true
 
+[build]
+command = "npm --prefix saas ci && npm --prefix saas run build"
+
 [assets]
 run_worker_first = true
-directory = "./saas/public"
+directory = "./saas/dist"
 binding = "ASSETS"
 
 [vars]

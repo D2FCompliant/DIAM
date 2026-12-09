@@ -175,6 +175,13 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.3 — Livraison Cloudflare des modèles de traduction (2026-12-09)
+
+Le déploiement principal inclut les fichiers du moteur local. Le Worker sert les
+modèles référencés depuis DIAM et refuse les réponses de redirection.
+
+Support D2F-20261108-C70A7D.
+
 ## Version 1.18.2 — Traduction dans Safari et date de revue Cyber (2026-12-09)
 
 Safari peut préparer l’édition client depuis DIAM avec Bergamot WebAssembly.

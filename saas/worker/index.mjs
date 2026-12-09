@@ -24,7 +24,7 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.2",
+  version: "1.18.3",
   release: "Traduction dans Safari et revue Cyber",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
@@ -424,7 +424,7 @@ const translationModelPaths = new Set(Object.values(translationModels)
 async function serveTranslationModel(pathname) {
   if (!translationModelPaths.has(pathname)) return new Response("Modèle introuvable.",{status:404});
   const file = pathname.slice("/api/translation-models/".length);
-  const asset = await fetch(`https://bergamot.s3.amazonaws.com/models/${file}`,{redirect:"error"});
+  const asset = await fetch(`https://bergamot.s3.amazonaws.com/models/${file}`,{redirect:"manual"});
   if (!asset.ok) return new Response("Modèle temporairement indisponible.",{status:502});
   const headers = new Headers(asset.headers);
   headers.delete("set-cookie");
