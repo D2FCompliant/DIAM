@@ -83,10 +83,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.5",
-  release: "Éditions officielles et synthèse du rapport PA",
+  version: "1.17.6",
+  release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.5",
+  buildCommit: "local-v1.17.6",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -324,12 +324,14 @@ function bindEvents() {
   $("changeActiveMission").onclick=()=>run(()=>auditGuide.open(),"guideStatus");
   controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;clearControlGapProposal();},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:async()=>{await loadChain();clearControlGapProposal();}});
   dossierWorkspace=bindDossier({api,getControl:id=>state.chain.find(q=>q.question_id===id),controlLabel,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
-  const openAuditControl = async reference => {
+  const openAuditControl = async (reference, focus = "counterAudit") => {
+    const epoch = missionEpoch;
     await loadChain();
+    if (epoch !== missionEpoch) return;
     const index = state.chain.findIndex(control => control.reference === reference);
     if (index < 0) throw Error("Contrôle introuvable dans cette mission.");
     selectQuestion(index);
-    if (state.selected?.reference === reference) $("counterAudit").scrollIntoView({block:"start"});
+    if (state.selected?.reference === reference) $(focus).scrollIntoView({block:"center"});
   };
   bindCyber({ api, getMission: () => state.missionId, getActor: () => state.actor, defaultAuditor, run, showTab, refresh: loadChain, openAuditControl });
   bindLifecycle({ api, getMission: () => state.missionId, defaultAuditor, run, showTab, refresh: loadChain, openAuditControl });
@@ -340,13 +342,24 @@ function bindEvents() {
   });
   normativeWorkspace=bindNormativeRubrics({api,missionId:()=>state.missionId});
   $("loadLastReport").onclick = () => run(loadLastReport, "reportStatus");
+  $("reportPlan").onclick = () => $("openAuditPlanning").click();
+  $("reportControls").onclick = () => showTab("audit");
+  $("reportVersions").onchange = event => {
+    if (event.target.value) run(() => loadLastReport(event.target.value), "reportStatus");
+  };
+  $("reportSignatureControl").onclick = () => run(async () => {
+    const reference = state.chain.find(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference))?.reference;
+    if (!reference) throw Error("Aucun contrôle de signature pour ce programme.");
+    await openAuditControl(reference, "evidenceFile");
+  }, "reportStatus");
   const downloadArtifact=kind=>run(async () => {
     if (!lastReport || lastReport.mission?.id !== state.missionId) throw new Error("Génère ou relis le rapport de la mission active.");
     if (!lastReport.template) throw new Error("Ce rapport historique utilise l’ancien modèle. Génère une nouvelle version pour utiliser le modèle D2F.");
+    const report = lastReport;
     const response = await fetch("./report.css");
     if (!response.ok) throw new Error("La mise en page du rapport n’a pas pu être chargée.");
     const suffix=kind==='technical'?'dossier-technique':'rapport-audit';
-    downloadFile(`${lastReport.report.report_number}-${suffix}.html`, standaloneReport(lastReport, await response.text(),kind), "text/html;charset=utf-8");
+    downloadFile(`${report.report.report_number}-${suffix}.html`, standaloneReport(report, await response.text(),kind), "text/html;charset=utf-8");
   }, "reportStatus");
   $("downloadReport").onclick=()=>downloadArtifact('audit');
   $("downloadTechnical").onclick=()=>downloadArtifact('technical');
@@ -384,6 +397,7 @@ function prepareNewMission(options = {}) {
     state.chain = [];
     lastReport = null;
     $("report").replaceChildren();
+    renderReportVersions([]);
     renderChain();
     setMissionDependentEnabled(false);
     resetMissionForm();
@@ -702,7 +716,7 @@ function fillMissionForm(mission) {
   if (!mission) return;
   const pa=auditProgramFromMission(mission).id==='PA_DGFIP';
   $('openLifecycleReport').hidden=!pa;
-  $('generateReport').textContent=pa?'Générer rapport DGFiP':'Générer le rapport d’audit';
+  $('generateReport').textContent=pa?'Générer une version de travail DGFiP':'Générer une version de travail';
   for(const id of ['topDgfipFile','prepareDgfipAnalysis','openLifecycle','openCyber'])if($(id))$(id).hidden=!pa;
 
   const scope = mission.client_scope || {};
@@ -1037,6 +1051,7 @@ async function openMission(id) {
   state.chain = []; state.pieces = null; state.auditIdentity = null; state.documents = []; state.suggestions = []; state.clientFindings = [];
   lastReport = null;
   $("report").replaceChildren();
+  renderReportVersions([]);
   $("detailEmpty").hidden = false;
   $("detail").hidden = true;
   fillMissionForm(mission);
@@ -1748,13 +1763,37 @@ async function openMissionReport() {
   await loadLastReport();
 }
 
-async function loadLastReport() {
+function renderReportVersions(versions) {
+  const select = $("reportVersions");
+  select.innerHTML = '<option value="">Choisir une version</option>' + versions.map(version => {
+    const day = version.generated_at ? formatReportDay(version.generated_at) : "";
+    const label = [version.report_number, day].filter(Boolean).join(" · ");
+    return `<option value="${escapeHtml(version.id)}">${escapeHtml(label)}</option>`;
+  }).join("");
+  select.disabled = versions.length === 0;
+  select.value = lastReport?.report?.id || "";
+  $("reportArtifacts").hidden = !lastReport;
+  $("reportSignatureSection").hidden = !lastReport ||
+    !state.chain.some(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
+}
+
+function formatReportDay(value) {
+  return new Date(value).toLocaleDateString("fr-FR", { timeZone: "UTC" });
+}
+
+async function refreshReportVersions(id, epoch, navigation) {
+  const versions = await api(`/api/reports?mission_id=${encodeURIComponent(id)}&versions=1`);
+  if (epoch === missionEpoch && navigation === navigationEpoch) renderReportVersions(versions);
+}
+
+async function loadLastReport(reportId = "") {
   requireMission();
   const id = state.missionId;
   const epoch = missionEpoch;
   const navigation = navigationEpoch;
-  setStatus("Chargement du dernier rapport enregistré…", "info", "reportStatus");
-  const out = await api(`/api/reports?mission_id=${encodeURIComponent(id)}`);
+  setStatus("Chargement du rapport enregistré…", "info", "reportStatus");
+  const reportFilter = reportId ? `&report_id=${encodeURIComponent(reportId)}` : "";
+  const out = await api(`/api/reports?mission_id=${encodeURIComponent(id)}${reportFilter}`);
   if (epoch !== missionEpoch || navigation !== navigationEpoch) return;
   if (!out) {
     setStatus("Aucun rapport enregistré pour cette mission. Génère une première version.", "info", "reportStatus");
@@ -1763,6 +1802,7 @@ async function loadLastReport() {
   lastReport = out;
   showReportArtifact(lastReportKind);
   setStatus(`Rapport ${out.report.report_number} chargé.`, "success", "reportStatus");
+  await refreshReportVersions(id, epoch, navigationEpoch);
 }
 
 async function generateReport() {
@@ -1788,27 +1828,39 @@ async function generateReport() {
   if (epoch !== missionEpoch || navigation !== navigationEpoch) return;
   lastReport = out;
   $("reportCard").hidden = false;
-  lastReportKind='audit';
-  $("report").innerHTML = reportHtml(out,'audit');
-  showTab("report");
+  showReportArtifact("audit");
   setStatus(`Rapport ${out.report.report_number} enregistré.`, "success", "reportStatus");
+  await refreshReportVersions(id, epoch, navigationEpoch);
 }
 
 function showReportArtifact(kind='audit'){
   if(!lastReport)throw new Error('Génère ou relis le rapport de la mission active.');
   lastReportKind=kind;
+  $("reportArtifacts").hidden = false;
+  $("reportSignatureSection").hidden = !state.chain.some(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
+  $("showAuditReport").setAttribute("aria-pressed", String(kind === "audit"));
+  $("showTechnicalDossier").setAttribute("aria-pressed", String(kind === "technical"));
   $("report").innerHTML=reportHtml(lastReport,kind);
   showTab('report');
 }
 
 async function printReportArtifact(kind='audit'){
   if(!lastReport||lastReport.mission?.id!==state.missionId)throw new Error('Génère ou relis le rapport de la mission active.');
-  const response=await fetch('./report.css');
-  if(!response.ok)throw new Error('La mise en page du livrable n’a pas pu être chargée.');
-  const popup=window.open('about:blank','_blank');
-  if(!popup)throw new Error('Le navigateur a bloqué la fenêtre d’export. Autorise les fenêtres pour DIAM puis relance.');
-  popup.opener=null;
-  popup.document.open();popup.document.write(standaloneReport(lastReport,await response.text(),kind));popup.document.close();
+  const report = lastReport;
+  const popup = window.open('about:blank','_blank');
+  if (!popup) throw new Error('Le navigateur a bloqué la fenêtre d’export. Autorise les fenêtres pour DIAM puis relance.');
+  popup.opener = null;
+  try {
+    const response = await fetch('./report.css');
+    if (!response.ok) throw new Error('La mise en page du livrable n’a pas pu être chargée.');
+    const html = standaloneReport(report, await response.text(), kind);
+    popup.document.open();
+    popup.document.write(html);
+    popup.document.close();
+  } catch (error) {
+    popup.close();
+    throw error;
+  }
   await new Promise(resolve=>{if(popup.document.readyState==='complete')resolve();else popup.addEventListener('load',resolve,{once:true});});
   popup.focus();popup.print();
 }

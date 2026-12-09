@@ -208,7 +208,7 @@ test('the PA report distinguishes documented work from a missing assessment with
   const html = structuredReportHtml(data);
   for (const result of ['Analyse documentée — décision à prendre', 'À compléter — éléments justificatifs requis',
     'Non évalué', 'Partiellement conforme', 'Analyse documentée — preuve source à joindre',
-    '1/17 domaines avec observations documentées', 'Scénarios documentés — démonstration à compléter', 'AUDIT INCOMPLET']) {
+    '1/17 domaines avec observations documentées', 'La démonstration opérationnelle reste à établir', 'AUDIT INCOMPLET']) {
     assert.ok(html.includes(result), result);
   }
   const historical = structuredReportHtml({ ...data, template: { id: 'D2F-PA-STRUCTURED', version: '1.2.0' } });
@@ -301,4 +301,90 @@ test('the compact PA report keeps full analysis, recommendations and all finding
   assert.match(annexes,/Analyse complète 9/);
   assert.match(annexes,/CST-9/);
   assert.match(annexes,/Vérification complète 9/);
+});
+
+test('the PA lifecycle summary groups pending work and keeps the official editions distinct', () => {
+  const dossier = blankLifecycle('m1');
+  for(const scenario of dossier.tests) scenario.initial_state = 'Scénario documenté';
+  for(const status of dossier.statuses.filter(s=>[200,202,203].includes(s.code))) status.implemented='YES';
+  const data = {lifecycle:{dossier,assessment:assessLifecycle(dossier)},
+    official_reference_editions:{checkedOn:'9 décembre 2026',editions:[]}};
+  const pages=structuredReportHtml(data);
+  const summary=pages.split('id="pa-chapter-1"')[1].split('id="pa-chapter-2"')[0];
+  const chapter=pages.split('id="pa-chapter-5"')[1].split('id="pa-chapter-6"')[0];
+  assert.match(summary,/53 scénarios sont documentés/);
+  assert.match(summary,/La démonstration opérationnelle reste à établir/);
+  assert.doesNotMatch(summary,/0\/53|À renseigner : version du référentiel|Périmètre du statut/);
+  assert.match(chapter,/11 des 14 statuts/);
+  assert.match(chapter,/Rapprocher la version mise en œuvre/);
+  assert.match(chapter,/Consigner la revue datée/);
+  assert.doesNotMatch(chapter,/À renseigner : version du référentiel|Périmètre du statut 20/);
+});
+
+test('the PA working report preserves its opinion and keeps generation diagnostics in the technical dossier', () => {
+  const payload = {
+    template: {id:'D2F-PA-STRUCTURED',version:'1.6.0'},
+    mission:{audit_type:'INITIAL'},
+    preparation:{letter:{lead_auditor:'Patrice Example'},default_auditor:'Eric Example'},
+    report:{report_number:'RAP-FIXTURE',generated_at:'2026-12-09T08:30:00Z',generated_by:'internal-account'},
+    release:{version:'1.17.6',buildCommit:'internal-build'},
+    result:{opinion:'AUDIT INCOMPLET',reason:'Diagnostic interne de préparation'},
+    evidences:[{id:'e1',number:'EVD-FIXTURE',original_name:'controle.pdf',uploaded_by:'internal-account',archive_status:'FAILED'}]
+  };
+  const report = structuredReportHtml(payload);
+  for (const value of [/Audit initial/, /Patrice Example/, /Eric Example/, /9 décembre 2026/, /AUDIT INCOMPLET/, /VALIDATION ET SIGNATURE REQUISES/, /EVD-FIXTURE/]) {
+    assert.match(report,value);
+  }
+  assert.doesNotMatch(report,/internal-account|internal-build|Diagnostic interne de préparation|FAILED/);
+  assert.match(structuredReportHtml(payload,'technical'),/Diagnostic interne de préparation/);
+  const prior = structuredReportHtml({...payload,template:{...payload.template,version:'1.5.0'}});
+  assert.match(prior,/internal-account/);
+});
+
+test('report history returns scoped metadata and allows reading a prior snapshot', async () => {
+  const previousFetch = globalThis.fetch;
+  const oldId = '00000000-0000-4000-8000-000000000001';
+  const newId = '00000000-0000-4000-8000-000000000002';
+  const reports = [
+    {id:newId,report_number:'RAP-NEW',generated_at:'2026-12-09',generated_by:'internal',payload:{result:{opinion:'NEW'}}},
+    {id:oldId,report_number:'RAP-OLD',generated_at:'2026-12-08',generated_by:'internal',payload:{result:{opinion:'OLD'}}}
+  ];
+  let assigned = true;
+  globalThis.fetch = async url => {
+    const {pathname,searchParams:q} = new URL(url);
+    const table = pathname.split('/').at(-1);
+    let rows = [];
+    if (table === 'diam_tenants') rows = [{id:'tenant'}];
+    if (table === 'diam_missions') rows = [{id:'m1'}];
+    if (table === 'diam_users') rows = [{id:'auditor',role:'AUDITOR',status:'ACTIVE'}];
+    if (table === 'diam_mission_auditors' && assigned) rows = [{id:'assignment'}];
+    if (table === 'diam_reports') {
+      assert.equal(q.get('tenant_id'),'eq.tenant');
+      assert.equal(q.get('mission_id'),'eq.m1');
+      rows = reports.filter(row => !q.has('id') || q.get('id') === `eq.${row.id}`).slice(0,Number(q.get('limit')));
+      if (q.has('select')) {
+        assert.equal(q.get('select'),'id,report_number,generated_at');
+        rows = rows.map(({id,report_number,generated_at}) => ({id,report_number,generated_at}));
+      }
+    }
+    return new Response(JSON.stringify(rows));
+  };
+  const env = {DIAM_ADMIN_EMAIL:'owner@example.invalid',DIAM_ADMIN_PASSWORD:'fixture-password',DIAM_SESSION_SECRET:'fixture-secret',SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture-only'};
+  const payload = Buffer.from(JSON.stringify({email:'auditor@example.invalid',exp:Math.floor(Date.now()/1000)+300})).toString('base64url');
+  const cookie = `diam_session=${payload}.${createHmac('sha256',env.DIAM_SESSION_SECRET).update(payload).digest('hex')}`;
+  const read = filter => worker.fetch(new Request(`https://diam.test/api/reports?mission_id=m1${filter}`,{headers:{cookie}}),env);
+  try {
+    const list = await read('&versions=1');
+    assert.equal(list.status,200);
+    const versions = await list.json();
+    assert.deepEqual(versions.map(v=>v.report_number),['RAP-NEW','RAP-OLD']);
+    assert.deepEqual(Object.keys(versions[0]).sort(),['generated_at','id','report_number']);
+    assert.equal((await (await read('')).json()).report.id,newId);
+    assert.equal((await (await read(`&report_id=${oldId}`)).json()).result.opinion,'OLD');
+    assert.equal((await read('&report_id=bad-filter')).status,400);
+    assigned = false;
+    assert.equal((await read('&versions=1')).status,403);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
 });

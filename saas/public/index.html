@@ -600,14 +600,52 @@
         <p id="cyberStatus" class="status"></p><div id="cyberEditor"></div>
       </section>
       <section class="card wide" id="reportCard" data-panel="report" hidden>
-        <h2>Rapport et dossier technique</h2>
-        <div class="reportTools">
-          <button id="generateReport" type="button">Générer le rapport d’audit</button>
-          <button id="loadLastReport" class="secondary" type="button">Relire le dernier rapport enregistré</button>
+        <h2>Revue et rapport d’audit</h2>
+        <div class="reportTools reportWorkspace">
+          <section aria-labelledby="reportReviewHeading">
+            <h3 id="reportReviewHeading">Évaluation et preuves</h3>
+            <div class="reportActions">
+              <button id="reportPlan" class="secondary" type="button">Lettre et plan d’audit</button>
+              <button id="reportControls" class="secondary" type="button">Contrôles et constats</button>
+              <button id="openLifecycleReport" class="secondary" type="button">Cycles de vie</button>
+            </div>
+          </section>
+          <section aria-labelledby="reportVersionHeading">
+            <h3 id="reportVersionHeading">Versions du rapport</h3>
+            <div class="reportActions">
+              <button id="generateReport" type="button">Générer une version de travail</button>
+              <button id="loadLastReport" class="secondary" type="button">Relire la dernière version</button>
+            </div>
+            <label>Versions enregistrées <select id="reportVersions" disabled>
+              <option value="">Choisir une version</option>
+            </select></label>
+            <p class="status" id="reportStatus" role="status"></p>
+          </section>
+          <section id="reportArtifacts" aria-labelledby="reportArtifactsHeading" hidden>
+            <h3 id="reportArtifactsHeading">Documents de la version consultée</h3>
+            <div class="reportActions" role="group" aria-label="Document affiché">
+              <button id="showAuditReport" class="secondary" type="button" aria-pressed="true">Rapport d’audit</button>
+              <button id="showTechnicalDossier" class="secondary" type="button" aria-pressed="false">Dossier technique</button>
+            </div>
+            <div class="reportActions">
+              <button id="printReport" class="secondary" type="button">Exporter le rapport en PDF</button>
+              <button id="printTechnical" class="secondary" type="button">Exporter le dossier technique en PDF</button>
+            </div>
+            <details>
+              <summary>Téléchargements HTML</summary>
+              <div class="reportActions">
+                <button id="downloadReport" class="secondary" type="button">Télécharger le rapport HTML</button>
+                <button id="downloadTechnical" class="secondary" type="button">Télécharger le dossier technique HTML</button>
+              </div>
+            </details>
+          </section>
+          <section id="reportSignatureSection" aria-labelledby="reportSignatureHeading" hidden>
+            <h3 id="reportSignatureHeading">Revue, décision et signature</h3>
+            <p>Pour une certification, la revue et la décision relèvent de personnes habilitées qui n’ont pas réalisé l’évaluation. La signature porte sur le PDF approuvé.</p>
+            <p>Le PDF exporté est une version de travail. Après approbation, signer avec l’outil de signature de l’organisme, puis rattacher le PDF signé et le résultat de sa validation. Indiquer la référence du rapport dans la note du contrôle.</p>
+            <button id="reportSignatureControl" class="secondary" type="button">Ouvrir le contrôle de signature</button>
+          </section>
         </div>
-        <p class="status" id="reportStatus" role="status"></p>
-        <div class="reportTools"><button id="openLifecycleReport">Préparer les cycles de vie</button><button id="showAuditReport">Voir le rapport d’audit</button><button id="showTechnicalDossier">Voir le dossier technique</button></div>
-        <div class="reportTools"><button id="printReport" type="button">Exporter le rapport en PDF</button><button id="printTechnical" type="button">Exporter le dossier technique en PDF</button><button id="downloadReport">Télécharger le rapport HTML</button><button id="downloadTechnical">Télécharger le dossier technique HTML</button></div>
         <div id="report"></div>
       </section>
     </main>
