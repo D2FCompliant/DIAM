@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client audit portal · D2F Compliant</title>
+  <link rel="stylesheet" href="./client-portal.css">
+</head>
+<body>
+  <header class="portalHeader"><img src="./images/diam-icon.png" width="46" height="46" alt=""><strong>D2F COMPLIANT</strong><button id="logout" hidden>Sign out</button></header>
+  <main>
+    <section id="login" class="portalCard">
+      <h1>Client audit portal</h1>
+      <p id="invitationHelp">Use the email address on the invitation and the access code sent through a separate channel.</p>
+      <form id="signIn">
+        <label>Work email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>Access code <input name="code" type="password" autocomplete="off" maxlength="32" required></label>
+        <button>Open my audit</button>
+      </form>
+    </section>
+    <p id="pageStatus" role="status"></p>
+    <section id="workspace" hidden>
+      <div class="portalCard"><h1 id="clientName"></h1><p id="reference"></p><a id="report" class="action" target="_blank" rel="noopener noreferrer">Open the published report (PDF)</a></div>
+      <section id="plan" class="portalCard" hidden><h2>Priority actions</h2><p>See the published report for the approved client wording.</p><ol id="actions"></ol></section>
+      <section class="portalCard">
+        <h2>Audit findings</h2><p id="findingCount"></p>
+        <div id="findings"></div>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="./client-portal-ui.mjs"></script>
+</body>
+</html>

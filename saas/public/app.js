@@ -85,10 +85,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.6",
+  version: "1.19.0",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.6",
+  buildCommit: "local-v1.19.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -324,6 +324,12 @@ function bindEvents() {
     $("reportWorkspaceHeading").focus({preventScroll:true});
   };
   $("generateReport").onclick = () => run(generateReport, "reportStatus");
+  $("clientPublicationForm").onsubmit = event => {
+    event.preventDefault();
+    run(()=>saveClientPublication(false),"clientPublicationStatus");
+  };
+  $("revokeClientPublication").onclick = () => run(()=>saveClientPublication(true),"clientPublicationStatus");
+
   bindReferenceLibrary({api,run,showTab});
   bindProgramBuilder({api,run,onPrepare:prepareCustomDefinition});
   auditPreparation=bindAuditPreparation({api,getMission:()=>state.missionId,getClient:()=>({portal:state.clientPortal,token:state.clientToken}),showTab,run,onIdentity:plan=>{state.auditIdentity={lead_auditor:plan.letter.lead_auditor,default_auditor:plan.default_auditor};}});
@@ -1206,10 +1212,8 @@ async function deleteMissionById(missionId) {
 
 async function copyClientLink() {
   requireMission();
-  if (state.demo) return demoOnly("Lien client indisponible en aperçu local.");
-  const out = await api(`/api/client-link?mission_id=${state.missionId}`);
-  await navigator.clipboard.writeText(out.link);
-  setStatus("Lien client copié. Tu peux l’envoyer au client audité.", "success", "createStatus");
+  await openMissionReport();
+  if (!$("clientPublication").hidden) $("clientPublicationHeading").focus();
 }
 
 async function refreshAll() {
@@ -1794,6 +1798,74 @@ const reportDocumentLabels = {
 let reportAttachmentVersion;
 let clientEditionDraft;
 let clientEditionTranslations;
+let publicationReportId;
+
+function showClientPublicationStatus(invitation) {
+  $("revokeClientPublication").hidden = !invitation;
+  if (invitation) {
+    $("clientInvitationLink").value = invitation.link;
+    const subject = "D2F Compliant | Access to your audit report";
+    const body = `Hello,\n\nYour audit report, findings and required actions are available in the D2F Compliant client portal. You can respond to each finding and upload supporting evidence.\n\n${invitation.link}\n\nUse the access code provided through the separate channel.\n\nD2F Compliant`;
+    $("clientInvitationEmail").href = `mailto:${encodeURIComponent(invitation.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+  $("clientPublicationDelivery").hidden = !invitation;
+  setStatus(invitation ? `Invitation pour ${invitation.email} · ${invitation.report_number} · expire le ${formatReportDay(invitation.expires_at)}.` : "", "info", "clientPublicationStatus");
+}
+
+async function saveClientPublication(revoke) {
+  const report = lastReport;
+  if (!report?.report?.id || state.missionId!==report.mission?.id) return;
+  const button = revoke ? $("revokeClientPublication") : $("clientPublicationForm").querySelector("button");
+  button.disabled = true;
+  try {
+    const result = await api("/api/client-publication",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({mission_id:state.missionId,revoke,report_id:report.report.id,
+        evidence_id:$("clientPublicationPdf").value,email:$("clientPublicationEmail").value})
+    });
+    if (lastReport !== report) return;
+    $("clientInvitationCode").value = result.code || "";
+    $("clientInvitationCode").closest("label").hidden = !result.code;
+    $("clientPublicationApproved").checked = false;
+    showClientPublicationStatus(revoke ? null : result);
+    if (revoke) setStatus("Accès client révoqué.", "success", "clientPublicationStatus");
+  } finally {button.disabled = false;}
+}
+
+function renderClientPublication(report, documents) {
+  const id = report?.report?.id;
+  const isOwner = state.authRole === "OWNER";
+  $("clientPublication").hidden = !id || !isOwner;
+  if (!id || !isOwner) {
+    publicationReportId = null;
+    $("clientInvitationCode").value = "";
+    $("clientInvitationLink").value = "";
+    $("clientInvitationEmail").removeAttribute("href");
+    return;
+  }
+  const select = $("clientPublicationPdf");
+  const selected = select.value;
+  const eligible = documents.filter(item=>item.kind==="CLIENT_PDF" || (clientLanguageOf(report)==="fr" && item.kind==="SIGNED_PDF"));
+  select.replaceChildren(new Option(eligible.length ? "Choisir le PDF validé" : "Dépose d’abord le PDF client relu",""), ...eligible.map(item=>new Option(item.original_name,item.id)));
+  select.value = eligible.some(item=>item.id===selected) ? selected : "";
+  const submit = $("clientPublicationForm").querySelector("button");
+  submit.disabled = !eligible.length;
+  if (publicationReportId === id) return;
+  publicationReportId = id;
+  $("clientPublicationApproved").checked = false;
+  $("clientPublicationEmail").value = "";
+  $("clientInvitationCode").value = "";
+  $("clientInvitationLink").value = "";
+  $("clientInvitationEmail").removeAttribute("href");
+  $("clientInvitationCode").closest("label").hidden = true;
+  showClientPublicationStatus(null);
+  api(`/api/client-publication?mission_id=${encodeURIComponent(report.mission.id)}`).then(invitation=>{
+    if (publicationReportId===id) showClientPublicationStatus(invitation);
+  }).catch(error=>{
+    if (publicationReportId===id) setStatus(error.message,"error","clientPublicationStatus");
+  });
+}
+
 let interimMissionId;
 const clientLanguageOf = report => report?.mission?.client_language || report?.client?.scope?.client_language || "fr";
 const signatureControl = () => state.chain.find(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
@@ -1825,6 +1897,7 @@ function renderReportDocuments() {
     `<li>${reportDocumentLabels[item.kind]} · <a href="${escapeHtml(proofContentUrl(item))}">${escapeHtml(item.number)} · ${escapeHtml(item.original_name)}</a></li>`).join("")}</ul>` : "";
   $("signatureReportDocuments").innerHTML = links(documents.filter(item=>["SIGNED_PDF","SIGNATURE_VALIDATION"].includes(item.kind)));
   $("clientReportDocuments").innerHTML = links(documents.filter(item=>item.kind === "CLIENT_PDF"));
+  renderClientPublication(lastReport,documents);
   $("clientEditionPrint").hidden = !reportId || clientEditionDraft?.reportId !== reportId;
 }
 

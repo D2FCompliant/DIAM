@@ -175,6 +175,23 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.19.0 — Portail client sécurisé (2026-12-09)
+
+Depuis le rapport, l’administrateur publie un PDF déjà versé et validé pour
+l’adresse du client. Il prépare le courriel avec le lien et transmet le code
+par un canal séparé. L’invitation expire après 14 jours. Une révocation ou
+une nouvelle publication invalide immédiatement l’ancienne invitation.
+Les anciens liens par jeton ne donnent plus accès aux données client.
+
+Le portail affiche le PDF précis, les priorités de cette version et tous ses
+écarts, y compris les écarts clos. Les réponses et preuves PDF, PNG et JPEG
+jusqu’à 10 Mo sont rattachées au constat dans le dossier de la mission.
+Les réponses en langue client restent marquées à traduire et à valider pour
+le dossier DGFiP. Le parcours ne fait appel à aucun service d’IA.
+
+Support D2F-20261108-C70A7D. Aucune migration, les événements et le stockage
+privé DIAM sont réutilisés.
+
 ## Version 1.18.6 — Fermeture des menus flottants (2026-12-09)
 
 Les fenêtres « Dans cette étape » et « À propos » se ferment au clic à

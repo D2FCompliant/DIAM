@@ -1,3 +1,4 @@
+import {handleClientPortal,manageClientPublication} from "./client-portal.mjs";
 import {readInterimDetails} from "../public/report-interim.mjs";
 import translationModels from "../public/translation-models.json" with {type:"json"};
 import {recordReportDocument, reportDocuments, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
@@ -25,13 +26,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.6",
-  release: "Fermeture des menus flottants",
+  version: "1.19.0",
+  release: "Portail client sécurisé",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Clic à l’extérieur pour fermer les menus flottants sur tous les écrans"
+  lastChange: "Invitation révocable pour consulter le PDF publié, répondre aux écarts et déposer des preuves"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -433,14 +434,14 @@ async function serveTranslationModel(pathname) {
   return new Response(asset.body,{headers,encodeBody:"manual"});
 }
 
-function securityHeaders(response, translationWorker = false) {
+function securityHeaders(response, translationWorker = false, sandboxedPdf = false) {
   const headers = new Headers(response.headers);
   headers.set("strict-transport-security", "max-age=31536000");
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-frame-options", "DENY");
   headers.set("referrer-policy", "no-referrer");
   headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
-  headers.set("content-security-policy", `default-src 'self'; script-src 'self'${translationWorker ? " 'wasm-unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+  headers.set("content-security-policy", sandboxedPdf ? "sandbox; default-src 'none'" : `default-src 'self'; script-src 'self'${translationWorker ? " 'wasm-unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   return new Response(response.body, {status:response.status,headers});
 }
 function cors(response) {
@@ -652,10 +653,9 @@ function clearAuthCookie() {
   return "diam_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict";
 }
 
-function pathAllowedWithoutAdminAuth(path, url) {
+function pathAllowedWithoutAdminAuth(path) {
   if (path === "/api/health" || path === "/api/bootstrap" || path === "/api/marketplace/app") return true;
   if (path.startsWith("/api/auth/")) return true;
-  if (path.startsWith("/api/client/") && url.searchParams.get("mission_id") && url.searchParams.get("token")) return true;
   return false;
 }
 
@@ -798,16 +798,9 @@ async function ensureTenant(db, env, request) {
 }
 
 async function ensureClientMissionAccess(db, tenant, request, currentUser) {
-  const url = new URL(request.url);
-  const missionId = url.searchParams.get("mission_id") || (request.headers.get("x-diam-mission-id") || "");
-  const token = url.searchParams.get("token") || request.headers.get("x-diam-client-token") || "";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(missionId)) throw new HttpError("Identifiant mission invalide.", 400);
-  if (!token) return ensureMissionAccess(db, tenant.id, missionId, currentUser);
-  const missions = await db.select("diam_missions", `?id=eq.${missionId}&tenant_id=eq.${tenant.id}&client_access_token=eq.${encodeURIComponent(token)}`);
-  const mission = missions[0];
-  if (!mission || !mission.client_access_enabled) throw new HttpError("Accès client refusé ou désactivé.", 403);
-  if (mission.client_access_expires_at && new Date(mission.client_access_expires_at) < new Date()) throw new HttpError("Lien client expiré.", 403);
-  return mission;
+  const id = new URL(request.url).searchParams.get("mission_id");
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || "")) throw new HttpError("Mission invalide.",400);
+  return ensureMissionAccess(db,tenant.id,id,currentUser);
 }
 
 async function listMissions(db, tenantId, currentUser) {
@@ -1710,7 +1703,7 @@ async function handleApi(request, env) {
   }
 
   const session = await readSession(request, env);
-  if (authEnabled(env) && !pathAllowedWithoutAdminAuth(path, url) && !session) {
+  if (authEnabled(env) && !pathAllowedWithoutAdminAuth(path) && !session) {
     return json({
       error: authConfigured(env)
         ? "Authentification DIAM requise."
@@ -2025,13 +2018,14 @@ async function handleApi(request, env) {
     return json({ chain: effectiveChain, pieces, identity, result: opinion(effectiveChain), lifecycle: lifecycle.assessment });
   }
 
-  if (path === "/api/client-link" && request.method === "GET") {
-    const missionId = url.searchParams.get("mission_id");
-    await ensureMissionAccess(db, tenant.id, missionId, currentUser);
-    const mission = (await db.select("diam_missions", `?id=eq.${missionId}&tenant_id=eq.${tenant.id}`))[0];
-    if (!mission) return json({ error: "Mission introuvable." }, 404);
-    const link = `${url.origin}/?portal=client&mission_id=${encodeURIComponent(mission.id)}&token=${encodeURIComponent(mission.client_access_token)}`;
-    return json({ link, mission_id: mission.id, enabled: mission.client_access_enabled, expires_at: mission.client_access_expires_at });
+  if (path === "/api/client-publication" && ["GET","POST"].includes(request.method)) {
+    return manageClientPublication({request,db,env,tenant,who,
+      ensureMission: id => ensureMissionAccess(db,tenant.id,id,currentUser),
+      requireAdmin: () => requireAdminUser(currentUser), sign:hmacHex});
+  }
+
+  if (path === "/api/client-link") {
+    return json({error:"Les anciens liens ont été désactivés. Crée une invitation dans Éditer le rapport."},410);
   }
 
   if (path === "/api/answers" && request.method === "POST") {
@@ -2812,7 +2806,20 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname.startsWith("/api/portal/")) {
+      try {
+        if (request.method==="OPTIONS") return new Response(null,{status:405,headers:{"cache-control":"no-store"}});
+        const response = await handleClientPortal({request,env,db:supabase(env),sign:hmacHex,safeEqual,readCookie:cookieValue});
+        return securityHeaders(response,false,response.headers.get("content-type")==="application/pdf");
+      } catch (error) {
+        if (!error.status) console.error("DIAM client portal operation failed");
+        return securityHeaders(json({error:error.status ? error.message : "The operation could not be completed. Please try again."},error.status || 500,{"cache-control":"no-store"}));
+      }
+    }
     try {
+      if (url.pathname==="/" && url.searchParams.get("portal")==="client") {
+        return securityHeaders(new Response(null,{status:302,headers:{location:"/client.html","cache-control":"no-store"}}));
+      }
       if (url.pathname === "/.well-known/d2f-marketplace-app.json") return cors(json(await marketplaceManifest(env, url)));
       if (request.method === "GET" && url.pathname.startsWith("/api/translation-models/")) {
         return securityHeaders(await serveTranslationModel(url.pathname));
