@@ -175,6 +175,19 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.0 — Dépôt du rapport signé et édition client PA (2026-12-09)
+
+Déposer le PDF signé ou le compte rendu de validation depuis la version du rapport.
+Les fichiers suivent le circuit de preuves du contrôle de signature et leur
+rattachement au rapport est consigné dans le journal d’audit. Le dépôt ne valide
+pas cryptographiquement la signature.
+
+L’édition client reprend le rapport PA et ses annexes dans la langue enregistrée
+avec la version. La traduction utilise le service OpenAI configuré dans DIAM.
+L’édition est à relire avant diffusion. Le PDF relu peut être déposé sur la même
+version avec un type de document distinct. La source DGFiP reste en français.
+Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.6 — Revue, historique et rapport PA (2026-12-09)
 
 Le modèle PA 1.6.0 distingue le travail de préparation, les résultats

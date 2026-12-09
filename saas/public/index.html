@@ -642,8 +642,32 @@
           <section id="reportSignatureSection" aria-labelledby="reportSignatureHeading" hidden>
             <h3 id="reportSignatureHeading">Revue, décision et signature</h3>
             <p>Pour une certification, la revue et la décision relèvent de personnes habilitées qui n’ont pas réalisé l’évaluation. La signature porte sur le PDF approuvé.</p>
-            <p>Le PDF exporté est une version de travail. Après approbation, signer avec l’outil de signature de l’organisme, puis rattacher le PDF signé et le résultat de sa validation. Indiquer la référence du rapport dans la note du contrôle.</p>
-            <button id="reportSignatureControl" class="secondary" type="button">Ouvrir le contrôle de signature</button>
+            <p>Après approbation, signer le PDF avec l’outil de l’organisme. Déposer ensuite le PDF signé et le compte rendu de validation pour la version <strong id="signatureReportNumber"></strong>.</p>
+            <form id="signedReportForm" class="reportDeposit">
+              <label>Rapport signé <input id="signedReportFile" type="file" accept=".pdf,application/pdf" required></label>
+              <button class="secondary" type="submit">Déposer le rapport signé</button>
+            </form>
+            <form id="signatureValidationForm" class="reportDeposit">
+              <label>Compte rendu de validation <input id="signatureValidationFile" type="file" accept=".pdf,application/pdf" required></label>
+              <button class="secondary" type="submit">Déposer le compte rendu</button>
+            </form>
+            <div id="signatureReportDocuments"></div>
+            <p class="muted">La validité de la signature doit être examinée sur le compte rendu.</p>
+            <button id="reportSignatureControl" class="secondary" type="button">Consulter le contrôle DGFiP de signature</button>
+          </section>
+          <section id="clientEditionSection" aria-labelledby="clientEditionHeading" hidden>
+            <h3 id="clientEditionHeading">Édition destinée à l’éditeur PA</h3>
+            <p id="clientEditionLanguage"></p>
+            <div class="reportActions">
+              <button id="translateClientEdition" class="secondary" type="button">Traduire le rapport complet et ses annexes</button>
+              <button id="clientEditionPrint" class="secondary" type="button" hidden>Exporter l’édition client en PDF</button>
+            </div>
+            <p id="clientEditionStatus" role="status" class="status"></p>
+            <form id="clientEditionForm" class="reportDeposit">
+              <label>Édition client relue <input id="clientEditionFile" type="file" accept=".pdf,application/pdf" required></label>
+              <button class="secondary" type="submit">Déposer l’édition client</button>
+            </form>
+            <div id="clientReportDocuments"></div>
           </section>
         </div>
         <div id="report"></div>

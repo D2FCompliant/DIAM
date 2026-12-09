@@ -1,3 +1,4 @@
+import {CLIENT_EDITIONS, editionTextNodes, translationBatches, translationSegments} from "./report-client-edition.mjs";
 import {bindCounterAudit} from './counter-audit-ui.mjs';
 let counterAudit;
 import {bindControlDocuments} from './control-documents.mjs';
@@ -83,10 +84,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.6",
+  version: "1.18.0",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.6",
+  buildCommit: "local-v1.18.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -352,6 +353,18 @@ function bindEvents() {
     if (!reference) throw Error("Aucun contrôle de signature pour ce programme.");
     await openAuditControl(reference, "evidenceFile");
   }, "reportStatus");
+  for (const [form, field, kind] of [
+    ["signedReportForm", "signedReportFile", "SIGNED_PDF"],
+    ["signatureValidationForm", "signatureValidationFile", "SIGNATURE_VALIDATION"],
+    ["clientEditionForm", "clientEditionFile", "CLIENT_PDF"]
+  ]) {
+    $(form).onsubmit = event => {
+      event.preventDefault();
+      run(() => uploadReportDocument($(form), $(field), kind), kind === "CLIENT_PDF" ? "clientEditionStatus" : "reportStatus");
+    };
+  }
+  $("translateClientEdition").onclick = () => run(translateClientEdition, "clientEditionStatus");
+  $("clientEditionPrint").onclick = () => run(() => openPrintHtml(() => clientEditionDraft.html), "clientEditionStatus");
   const downloadArtifact=kind=>run(async () => {
     if (!lastReport || lastReport.mission?.id !== state.missionId) throw new Error("Génère ou relis le rapport de la mission active.");
     if (!lastReport.template) throw new Error("Ce rapport historique utilise l’ancien modèle. Génère une nouvelle version pour utiliser le modèle D2F.");
@@ -1763,6 +1776,126 @@ async function openMissionReport() {
   await loadLastReport();
 }
 
+const reportDocumentLabels = {
+  SIGNED_PDF:"Rapport signé déposé", SIGNATURE_VALIDATION:"Compte rendu déposé", CLIENT_PDF:"Édition client déposée"
+};
+let reportAttachmentVersion;
+let clientEditionDraft;
+let clientEditionTranslations;
+const clientLanguageOf = report => report?.mission?.client_language || report?.client?.scope?.client_language || "fr";
+const signatureControl = () => state.chain.find(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
+
+function renderReportDocuments() {
+  const reportId = lastReport?.report?.id;
+  const control = signatureControl();
+  const language = clientLanguageOf(lastReport);
+  if (reportAttachmentVersion !== reportId) {
+    reportAttachmentVersion = reportId;
+    for (const form of ["signedReportForm","signatureValidationForm","clientEditionForm"]) $(form).reset?.();
+    setStatus("", "info", "clientEditionStatus");
+  }
+  $("reportSignatureSection").hidden = !reportId || !control;
+  $("clientEditionSection").hidden = !reportId || control?.reference !== "DGFiP-RAPPORT" || !CLIENT_EDITIONS[language];
+  $("signatureReportNumber").textContent = lastReport?.report?.report_number || "";
+  if (!$("clientEditionSection").hidden) {
+    $("clientEditionLanguage").textContent = `${languageLabel(language)} · ${lastReport.report.report_number} · Relecture terminologique requise avant diffusion.`;
+  }
+  const documents = lastReport?.report_documents || [];
+  const links = items => items.length ? `<ul>${items.map(item =>
+    `<li>${reportDocumentLabels[item.kind]} · <a href="${escapeHtml(proofContentUrl(item))}">${escapeHtml(item.number)} · ${escapeHtml(item.original_name)}</a></li>`).join("")}</ul>` : "";
+  $("signatureReportDocuments").innerHTML = links(documents.filter(item=>["SIGNED_PDF","SIGNATURE_VALIDATION"].includes(item.kind)));
+  $("clientReportDocuments").innerHTML = links(documents.filter(item=>item.kind === "CLIENT_PDF"));
+  $("clientEditionPrint").hidden = !reportId || clientEditionDraft?.reportId !== reportId;
+}
+
+async function uploadReportDocument(form, input, kind) {
+  const report = lastReport;
+  const control = signatureControl();
+  const file = input.files[0];
+  if (!report?.report?.id || report.mission.id !== state.missionId || !control || !file) {
+    throw Error("Choisis le PDF de la version consultée.");
+  }
+  const body = new FormData();
+  body.set("mission_id", state.missionId);
+  body.set("question_id", control.question_id);
+  body.set("report_id", report.report.id);
+  body.set("report_document_kind", kind);
+  body.set("file", file);
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const result = await api("/api/evidences", {method:"POST",body});
+    if (lastReport !== report) return;
+    const item = result.report_document;
+    report.report_documents = [item, ...(report.report_documents || []).filter(doc=>doc.id !== item.id || doc.kind !== item.kind)];
+    form.reset();
+    renderReportDocuments();
+    setStatus(`${reportDocumentLabels[kind]} pour ${report.report.report_number}.`, "success", kind === "CLIENT_PDF" ? "clientEditionStatus" : "reportStatus");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function translateClientEdition() {
+  const report = lastReport;
+  const language = clientLanguageOf(report);
+  if (!report?.report?.id || !CLIENT_EDITIONS[language]) throw Error("Choisis une version du rapport et une langue client.");
+  const button = $("translateClientEdition");
+  const status = text => {
+    if (lastReport === report) setStatus(text, "info", "clientEditionStatus");
+  };
+  button.disabled = true;
+  try {
+    status("Préparation de la traduction du rapport et de ses annexes…");
+    const stylesheet = await fetch("./report.css");
+    if (!stylesheet.ok) throw Error("La mise en page du rapport n’a pas pu être chargée.");
+    const doc = new DOMParser().parseFromString(standaloneReport(report, await stylesheet.text()), "text/html");
+    const nodes = editionTextNodes(doc);
+    if (clientEditionTranslations?.reportId !== report.report.id) {
+      clientEditionTranslations = {reportId:report.report.id, cache:new Map()};
+    }
+    const {cache} = clientEditionTranslations;
+    const batches = translationBatches([doc.title, ...nodes.flatMap(node=>translationSegments(node.textContent.trim()))]
+      .filter(text=>!cache.has(text)));
+    const slots = Math.min(6,batches.length);
+    let complete = 0;
+    const controller = new AbortController();
+    try {
+      await Promise.all(Array.from({length:slots}, async (_, index) => {
+        for (let i=index; i<batches.length; i+=slots) {
+          if (report.mission.id !== state.missionId) throw Error("La mission active a changé.");
+          const result = await api("/api/reports/client-edition",{
+            method:"POST",headers:{"content-type":"application/json"},signal:controller.signal,
+            body:JSON.stringify({mission_id:report.mission.id,report_id:report.report.id,segments:batches[i]})
+          });
+          batches[i].forEach((text,j)=>cache.set(text,result.translations[j]));
+          status(`Traduction en cours · ${++complete}/${batches.length}`);
+        }
+      }));
+    } catch (error) {
+      controller.abort();
+      throw error;
+    }
+    for (const node of nodes) {
+      const raw = node.textContent;
+      node.textContent = raw.replace(raw.trim(), () => translationSegments(raw.trim()).map(segment=>cache.get(segment)).join(" "));
+    }
+    doc.title = cache.get(doc.title);
+    doc.documentElement.lang = language;
+    const notice = doc.createElement("p");
+    notice.className = "reportNotice";
+    notice.textContent = `${CLIENT_EDITIONS[language].review} ${report.report.report_number}`;
+    doc.querySelector(".reportCover")?.append(notice);
+    if (lastReport !== report) return;
+    clientEditionDraft = {reportId:report.report.id,html:"<!doctype html>" + doc.documentElement.outerHTML};
+    renderReportDocuments();
+    downloadFile(`${report.report.report_number}-client-${language}.html`, clientEditionDraft.html, "text/html;charset=utf-8");
+    setStatus("Édition complète téléchargée. Relis la traduction avant diffusion.", "success", "clientEditionStatus");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderReportVersions(versions) {
   const select = $("reportVersions");
   select.innerHTML = '<option value="">Choisir une version</option>' + versions.map(version => {
@@ -1773,8 +1906,7 @@ function renderReportVersions(versions) {
   select.disabled = versions.length === 0;
   select.value = lastReport?.report?.id || "";
   $("reportArtifacts").hidden = !lastReport;
-  $("reportSignatureSection").hidden = !lastReport ||
-    !state.chain.some(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
+  renderReportDocuments();
 }
 
 function formatReportDay(value) {
@@ -1837,7 +1969,7 @@ function showReportArtifact(kind='audit'){
   if(!lastReport)throw new Error('Génère ou relis le rapport de la mission active.');
   lastReportKind=kind;
   $("reportArtifacts").hidden = false;
-  $("reportSignatureSection").hidden = !state.chain.some(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
+  renderReportDocuments();
   $("showAuditReport").setAttribute("aria-pressed", String(kind === "audit"));
   $("showTechnicalDossier").setAttribute("aria-pressed", String(kind === "technical"));
   $("report").innerHTML=reportHtml(lastReport,kind);
@@ -1847,13 +1979,19 @@ function showReportArtifact(kind='audit'){
 async function printReportArtifact(kind='audit'){
   if(!lastReport||lastReport.mission?.id!==state.missionId)throw new Error('Génère ou relis le rapport de la mission active.');
   const report = lastReport;
+  await openPrintHtml(async () => {
+    const response = await fetch('./report.css');
+    if (!response.ok) throw new Error('La mise en page du livrable n’a pas pu être chargée.');
+    return standaloneReport(report, await response.text(), kind);
+  });
+}
+
+async function openPrintHtml(getHtml) {
   const popup = window.open('about:blank','_blank');
   if (!popup) throw new Error('Le navigateur a bloqué la fenêtre d’export. Autorise les fenêtres pour DIAM puis relance.');
   popup.opener = null;
   try {
-    const response = await fetch('./report.css');
-    if (!response.ok) throw new Error('La mise en page du livrable n’a pas pu être chargée.');
-    const html = standaloneReport(report, await response.text(), kind);
+    const html = await getHtml();
     popup.document.open();
     popup.document.write(html);
     popup.document.close();

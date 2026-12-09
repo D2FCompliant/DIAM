@@ -745,3 +745,13 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
   border-color: #1464b6;
   color: #123e6d;
 }
+
+.reportDeposit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+  margin-block: .75rem;
+}
+.reportDeposit button {
+  justify-self: start;
+}
