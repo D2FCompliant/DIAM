@@ -36,7 +36,7 @@ function findingPanel(finding,replies,defaultLanguage,epoch) {
   const form = node("form");
   form.innerHTML = `<label>Response<textarea name="message" maxlength="15000" rows="4"></textarea></label>
     <label>Response language<select name="language"><option value="en">English</option><option value="fr">Français</option><option value="nl">Nederlands</option><option value="de">Deutsch</option><option value="es">Español</option><option value="it">Italiano</option></select></label>
-    <label>Evidence file (PDF, PNG or JPEG, up to 10 MB)<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+    <label>Evidence file (PDF, PNG, JPEG, XML, JSON, CSV, TXT or LOG, up to 10 MB)<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml,.json,.csv,.txt,.log"></label>
     <button>Submit response or evidence</button><p role="status"></p>`;
   form.elements.language.value = ["en","fr","nl","de","es","it"].includes(defaultLanguage) ? defaultLanguage : "en";
   let submissionId = crypto.randomUUID();

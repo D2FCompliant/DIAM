@@ -105,7 +105,20 @@ async function readEvidence(form) {
   const ext = file.name.split(".").at(-1).toLowerCase();
   const signatures = {pdf:[37,80,68,70,45], png:[137,80,78,71,13,10,26,10], jpg:[255,216,255], jpeg:[255,216,255]};
   const signature = signatures[ext];
-  if (!signature?.every((value,i)=>bytes[i]===value)) throw failure("Evidence must be a PDF, PNG or JPEG file.",400);
+  if (signature) {
+    if (!signature.every((value,i)=>bytes[i]===value)) throw failure("The file does not match its extension.",400);
+  } else {
+    if (!["xml","json","csv","txt","log"].includes(ext)) {
+      throw failure("Use PDF, PNG, JPEG, XML, JSON, CSV, TXT or LOG evidence.",400);
+    }
+    let text;
+    try { text=new TextDecoder("utf-8",{fatal:true}).decode(bytes).trimStart(); }
+    catch { throw failure("Text evidence must be valid UTF-8.",400); }
+    if (!text.trim() || text.includes("\0") || (ext==="xml" && !text.startsWith("<")) ||
+        (ext==="json" && !["{","["].includes(text[0]))) {
+      throw failure("The file does not match its extension.",400);
+    }
+  }
   return {name:file.name,bytes,hash:await sha256(bytes)};
 }
 
