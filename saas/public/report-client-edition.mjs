@@ -18,12 +18,91 @@ const englishTerms = [
   [/signature électronique avancée/gi, "advanced electronic signature"]
 ];
 
-export async function translateAuditText(source, language, translate) {
-  if (language !== "en") return translate(source);
-  const normalized = await translate(source);
-  return englishTerms.reduce((result,[french,english])=>result.replace(french,english),normalized)
-    .replace(/\baccredited platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform")
-    .replace(/\bauthori[sz]ed platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform");
+const englishLabels = new Map([
+  ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
+  ["Sommaire", "Contents"],
+  ["Périmètre et référentiels", "Scope and audit criteria"],
+  ["Périmètre", "Scope"],
+  ["Période prévisionnelle de la mission", "Planned audit schedule"],
+  ["Période effectivement auditée", "Period actually audited"],
+  ["Référentiel officiel et exigences complémentaires", "Official audit criteria and additional requirements"],
+  ["Méthode d’audit et chaîne probatoire", "Audit methodology and audit evidence chain"],
+  ["Chaîne probatoire", "Audit evidence chain"],
+  ["Audit des cycles de vie de la facture", "Invoice lifecycle audit"],
+  ["Statuts obligatoires", "Mandatory statuses"],
+  ["Statuts facultatifs", "Optional statuses"],
+  ["Qualification de l’hébergement", "Cloud hosting qualification"],
+  ["Journaux", "Logs"],
+  ["Pièces et empreintes", "Evidence files and hashes"],
+  ["Bordereau des pièces et empreintes", "Evidence register and cryptographic hashes"],
+  ["Prise en charge", "Taken in charge"],
+  ["Encaissée", "Payment received"],
+  ["Encaissement et données de paiement", "Receipt of payment and payment data"],
+  ["Isolation entre tenants", "Tenant isolation"],
+  ["Isolation entre locataires", "Tenant isolation"],
+  ["Traitements", "Processing operations"],
+  ["Contradictoire", "Auditee response"],
+  ["Constats significatifs et contradictoire", "Significant audit findings and auditee responses"],
+  ["Constats, contradictoire et contre-audits", "Audit findings, auditee responses and follow-up audits"],
+  ["Contre-audits", "Follow-up audits"],
+  ["Réponses au contradictoire", "Auditee responses"],
+  ["Plan d’actions consolidé", "Consolidated action plan"],
+  ["Audit initial", "Initial audit"],
+  ["Responsable de l’audit", "Audit team leader"],
+  ["Auditeur par défaut", "Assigned auditor"],
+  ["Contrôle d’intégrité du dossier de preuves", "Audit evidence file integrity check"],
+  ["Rattachement principal des contrôles", "Supporting evidence by control"],
+  ["Corrélation, idempotence et journalisation", "Correlation, idempotency and logging"],
+  ["Vérifications à poursuivre", "Outstanding checks"],
+  ["Pièces", "Evidence"],
+  ["Éléments à solder", "Outstanding actions"],
+  ["Observation / exclusion", "Observation / exclusion"],
+  ["Périmètre de vérification", "Verification scope"],
+]);
+
+// These tokens are copied from the French source or the saved mission, never from a model result.
+const literalReferences = /https?:\/\/[^\s<>"')]+|\b[\wÀ-ÿ][\wÀ-ÿ.-]*\.(?:pdf|json|csv|xlsx|xls|docx|xml|zip|txt)\b|\b(?:RAP|MIS|CST|EVD)-\d{4}-[A-F\d]{8}\b|\b(?:DGFiP-[A-Z\d.-]+|XP\s+Z\s?12-01[234]|(?:ISO(?:\/IEC)?|EN)\s+\d{4,5}(?::\d{4})?|EX-\d+(?:\.\d+)+|(?:CYB|CDV|PAY|AXE|NEG|REJ|PAR)-\d+|Factur-X|SecNumCloud|Chorus Pro|Peppol|Bleu|DGFiP)\b|\b[A-F\d]{64}\b/giu;
+const exactRegExp = value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const badEnglish = [
+  [/\bprobation(?:ary)? (?:chain|channel)\b/gi,"audit evidence chain"],
+  [/\bmandatory statutes\b/gi,"mandatory statuses"],
+  [/\boptional statutes\b/gi,"optional statuses"],
+  [/\bqualification of accommodation\b/gi,"cloud hosting qualification"],
+  [/\bnewspapers\b/gi,"logs"],
+  [/\bcoins and imprints\b/gi,"evidence files and hashes"],
+  [/\bcaregaughter\b/gi,"taken in charge"],
+  [/\binsulation between holders\b/gi,"tenant isolation"]
+];
+
+export async function translateAuditText(source, language, translate, literals = []) {
+  const headings = language === "en" ? source.match(/^((?:\d+(?:\.\d+)*\.? |Annexe [A-E] — ))?(.+)$/) : null;
+  const title = headings && englishLabels.get(headings[2]);
+  if (title) return (headings[1] || "").replace(/^Annexe /,"Annex ") + title;
+  const names = [...new Set(literals.filter(Boolean))].sort((a,b)=>b.length-a.length).map(exactRegExp);
+  const pattern = new RegExp(`(${[...names,literalReferences.source].join("|")})`,literalReferences.flags);
+  const parts = source.split(pattern);
+  const normalize = value => {
+    if (language !== "en") return value;
+    const english = englishTerms.reduce((result,[french,preferred])=>result.replace(french,preferred),value)
+      .replace(/\b(?:accredited|authori[sz]ed) platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform");
+    return badEnglish.reduce((result,[pattern,preferred])=>result.replace(pattern,preferred),english);
+  };
+  if (parts.length === 1) return normalize(await translate(source));
+  const tokens = parts.filter((_,index)=>index%2);
+  const markers = tokens.map((_,index)=>`ZXQ${index}QXZ`);
+  const masked = parts.map((value,index)=>index%2?markers[(index-1)/2]:value).join("");
+  if (parts.some((value,index)=>index%2===0 && /\p{L}/u.test(value))) {
+    const translated = await translate(masked);
+    const sections = translated.split(/(ZXQ\d+QXZ)/g);
+    if (sections.filter((_,index)=>index%2).join("|") === markers.join("|")) {
+      return sections.map((section,index)=>index%2 ? tokens[(index-1)/2] : normalize(section)).join("");
+    }
+  }
+  // Some engines alter placeholders. Isolating protected tokens makes this lossless.
+  return (await Promise.all(parts.map(async (value,index)=>{
+    if (index%2 || !/\p{L}/u.test(value)) return value;
+    return value.replace(value.trim(),normalize(await translate(value.trim())));
+  }))).join("");
 }
 
 export function editionTextNodes(doc) {

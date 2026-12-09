@@ -1,3 +1,4 @@
+import {readInterimDetails} from "./report-interim.mjs";
 import {CLIENT_EDITIONS, editionTextNodes, translateAuditText, translationSegments} from "./report-client-edition.mjs";
 import {bindCounterAudit} from './counter-audit-ui.mjs';
 let counterAudit;
@@ -84,10 +85,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.3",
+  version: "1.18.4",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.3",
+  buildCommit: "local-v1.18.4",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -1782,6 +1783,7 @@ const reportDocumentLabels = {
 let reportAttachmentVersion;
 let clientEditionDraft;
 let clientEditionTranslations;
+let interimMissionId;
 const clientLanguageOf = report => report?.mission?.client_language || report?.client?.scope?.client_language || "fr";
 const signatureControl = () => state.chain.find(control => ["DGFiP-RAPPORT", "SC-RAPPORT"].includes(control.reference));
 
@@ -1793,6 +1795,13 @@ function renderReportDocuments() {
     reportAttachmentVersion = reportId;
     for (const form of ["signedReportForm","signatureValidationForm","clientEditionForm"]) $(form).reset?.();
     setStatus("", "info", "clientEditionStatus");
+  }
+  $("interimReportDetails").hidden = control?.reference !== "DGFiP-RAPPORT";
+  if (interimMissionId !== state.missionId) {
+    interimMissionId = state.missionId;
+    $("reportActionPlan").value = "";
+    $("reportAuditedFrom").value = "";
+    $("reportAuditedUntil").value = "";
   }
   $("reportSignatureSection").hidden = !reportId || !control;
   $("clientEditionSection").hidden = !reportId || control?.reference !== "DGFiP-RAPPORT" || !CLIENT_EDITIONS[language];
@@ -1867,6 +1876,13 @@ async function translateClientEdition() {
     }
     const doc = new DOMParser().parseFromString(standaloneReport(report, await stylesheet.text()), "text/html");
     const nodes = editionTextNodes(doc);
+    const literals = [
+      report.client?.name, report.preparation?.letter?.lead_auditor, report.preparation?.default_auditor,
+      report.mission.referential_version,
+      ...(report.chain || []).flatMap(row=>[row.auditeur_constat,row.source]),
+      ...(report.evidences || []).map(item=>item.original_name),
+      ...(report.documents || []).map(item=>item.original_name)
+    ].filter(value=>typeof value==="string" && value.trim().length>=3).map(value=>value.trim());
     if (clientEditionTranslations?.reportId !== report.report.id) {
       clientEditionTranslations = {reportId:report.report.id, cache:new Map()};
     }
@@ -1877,7 +1893,7 @@ async function translateClientEdition() {
       for (let i=0;i<segments.length;i++) {
         if (report.mission.id !== state.missionId) throw Error("La mission active a changé.");
         const text = segments[i];
-        const translated = await translateAuditText(text, language, value=>translator.translate(value));
+        const translated = await translateAuditText(text, language, value=>translator.translate(value),literals);
         if (!translated.trim()) throw Error("Un passage de la traduction est incomplet.");
         cache.set(text, translated);
         if (i%10===0 || i+1===segments.length) status(`Traduction locale · ${i+1}/${segments.length}`);
@@ -1889,7 +1905,7 @@ async function translateClientEdition() {
       const raw = node.textContent;
       node.textContent = raw.replace(raw.trim(), () => translationSegments(raw.trim()).map(segment=>cache.get(segment)).join(" "));
     }
-    doc.title = cache.get(doc.title);
+    doc.title = language === "en" && report.interim ? `${report.report.report_number} · Interim Regulatory Compliance Audit Report` : cache.get(doc.title);
     doc.documentElement.lang = language;
     const notice = doc.createElement("p");
     notice.className = "reportNotice";
@@ -1942,6 +1958,12 @@ async function loadLastReport(reportId = "") {
   }
   lastReport = out;
   showReportArtifact(lastReportKind);
+  if (out.interim && !$("reportActionPlan").value) {
+    $("reportActionPlan").value = out.interim.action_plan.map(row => [row.priority,row.reference,row.action].join(" | ")).join("\n");
+    const {start,end} = periodDates(out.interim.audited_period);
+    $("reportAuditedFrom").value = start;
+    $("reportAuditedUntil").value = end;
+  }
   setStatus(`Rapport ${out.report.report_number} chargé.`, "success", "reportStatus");
   await refreshReportVersions(id, epoch, navigationEpoch);
 }
@@ -1961,10 +1983,16 @@ async function generateReport() {
   const epoch = missionEpoch;
   const navigation = navigationEpoch;
   setStatus("Génération d’une nouvelle version…", "info", "reportStatus");
+  const details = {
+    actionPlan: $("reportActionPlan").value,
+    auditedFrom: $("reportAuditedFrom").value,
+    auditedUntil: $("reportAuditedUntil").value
+  };
+  if (signatureControl()?.reference === "DGFiP-RAPPORT") readInterimDetails(details);
   const out = await api("/api/reports", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mission_id: id })
+    body: JSON.stringify({ mission_id: id, interim: details })
   });
   if (epoch !== missionEpoch || navigation !== navigationEpoch) return;
   lastReport = out;

@@ -175,6 +175,16 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.4 — Rapport PA intermédiaire et plan d’actions (2026-12-09)
+
+La version intermédiaire distingue le calendrier de mission de la période
+effectivement auditée. Le plan d’actions est enregistré dans la nouvelle
+version du rapport. La traduction locale conserve les références et identités
+protégées et applique des intitulés d’audit anglais validés pour le modèle.
+L’export utilise les feuilles A4 et les annexes A4 paysage.
+
+Support D2F-20261108-C70A7D.
+
 ## Version 1.18.3 — Livraison Cloudflare des modèles de traduction (2026-12-09)
 
 Le déploiement principal inclut les fichiers du moteur local. Le Worker sert les
