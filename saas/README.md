@@ -175,6 +175,29 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.0 — Contre-audits et traçabilité des revues (2026-12-09)
+
+Depuis un contrôle avec constat enregistré, ouvrir **Contre-audit et historique
+du constat**, saisir les observations, retenir la conclusion et sélectionner
+les pièces examinées. Une revue horodatée s’ajoute au dossier avec l’auteur,
+les pièces et un instantané du constat avant la revue. Le constat lui-même
+conserve sa synthèse, sa qualification et son traitement. Le dossier technique
+restitue les revues et les preuves associées.
+
+Cyber et Cycles de vie proposent une validation explicite de la revue du
+domaine ou du cas sélectionné. Les validations identifient l’auditeur, le
+résultat et la version exacte de la matrice. Les versions précédentes restent
+consultables. Le bouton vers le contrôle permet de reprendre le constat lié.
+
+Le sélecteur de pièces couvre le dossier documentaire et les preuves de la
+mission, y compris les pièces encore sans contrôle. Les fichiers déjà déposés
+sont traités côté serveur avec vérification d’empreinte. Le choix d’une pièce
+ne déduit aucune décision de conformité.
+
+Suivi DIAM **D2F-20261108-C70A7D**. Aucune migration. Retour arrière
+applicatif vers 1.16.4 / `84f615abc1d826c54219ec85ff470366c56c2896`.
+Les événements et versions enregistrés restent conservés en base.
+
 ## Version 1.16.4 — Réutilisation des preuves d’audit (2026-12-09)
 
 Depuis la fiche d’un contrôle, sélectionner une preuve déjà utilisée dans un

@@ -131,3 +131,26 @@ test('a proof already used elsewhere is offered once and attached by ID from the
   assert.doesNotMatch(h.$('existingControlEvidence').innerHTML, /value="existing"/);
   assert.equal(h.controlDirty(), false);
 });
+
+test('the control lists uncited dossier documents and unassigned proofs and attaches a document without a file', async () => {
+  const h = fixture();
+  const pieces = {
+    proofs: [{id:'unassigned', original_name:'Preuve sans contrôle.pdf', number:'EVD-1', sha256:'same'}],
+    documents: [{id:'copy', original_name:'Copie du registre.pdf', sha256:'same'},
+      {id:'dossier-only', original_name:'Journal du dossier.pdf', sha256:'different'}]
+  };
+  h.state.pieces = pieces;
+  h.selectQuestion(0);
+  const choices = h.$('existingControlEvidence').innerHTML;
+  assert.match(choices, /Preuve sans contrôle/);
+  assert.match(choices, /document:dossier-only/);
+  assert.doesNotMatch(choices, /Copie du registre/);
+  h.setApi(async (path, options) => {
+    if (!options) return {chain:h.rows, pieces, result:{opinion:'Fixture', reason:''}};
+    assert.equal(path, '/api/documents/dossier-only/controls');
+    assert.deepEqual(JSON.parse(options.body), {question_id:'q1'});
+    return {attached:true};
+  });
+  h.$('existingControlEvidence').value = 'document:dossier-only';
+  await h.reuseControlEvidence();
+});

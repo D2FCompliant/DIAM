@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.16.4",
-  release: "Réutilisation des preuves d’audit",
+  version: "1.17.0",
+  release: "Contre-audits et traçabilité des revues",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Rattachement direct d’une preuve existante à plusieurs contrôles de la même mission"
+  lastChange: "Historique des contre-audits, validation explicite des revues et pièces du dossier réutilisables"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -731,14 +731,14 @@ function supabase(env) {
       const text = await r.text();
       return text ? JSON.parse(text) : [];
     },
-    async upload(path, bytes, mimeType = "application/octet-stream") {
+    async upload(path, bytes, mimeType = "application/octet-stream", replace = false) {
       const r = await fetch(`${base}/storage/v1/object/diam-evidence/${path}`, {
         method: "POST",
         headers: {
           apikey: key,
           authorization: `Bearer ${key}`,
           "content-type": mimeType,
-          "x-upsert": "false"
+          "x-upsert": String(replace)
         },
         body: bytes
       });
@@ -1488,13 +1488,70 @@ async function attachExistingEvidence(db, {tenantId, missionId, questionId, evid
   return attached;
 }
 
-async function auditChain(db, tenantId, missionId) {
+async function missionEvidence(db, tenantId, missionId) {
+  return selectAll(db, "diam_evidences",
+    `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=uploaded_at.desc,id.asc`);
+}
+
+async function missionDocuments(db, tenantId, missionId) {
+  return selectAll(db, "diam_documents",
+    `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&document_scope=eq.MISSION&select=id,original_name,sha256&order=id.asc`);
+}
+
+function evidenceMetadata({id, number, original_name, sha256, mission_id, file_size}) {
+  return {id, number, original_name, sha256, mission_id, file_size};
+}
+
+async function registerDocumentAsEvidence(db, env, tenant, missionId, documentId, who) {
+  const scope = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}`;
+  const [doc] = await db.select("diam_documents", scope + `&document_scope=eq.MISSION&id=eq.${documentId}`);
+  if (!doc?.storage_path?.startsWith(`${tenant.id}/`) || !/^[a-f0-9]{64}$/i.test(doc.sha256 || "")) {
+    throw new HttpError("Pièce introuvable ou non accessible dans cette mission.", 404);
+  }
+  const byHash = scope + `&sha256=eq.${doc.sha256}`;
+  let [evidence] = await db.select("diam_evidences", byHash);
+  const recordSource = evidence => db.insertIfAbsent("diam_audit_events", {
+    id: evidence.id, tenant_id: tenant.id, mission_id: missionId, actor: evidence.uploaded_by || who,
+    event_type: "DOCUMENT_REGISTERED_AS_EVIDENCE", object_type: "EVIDENCE", object_id: evidence.id,
+    details: {source_document_id: doc.id, sha256: doc.sha256, original_name: doc.original_name}
+  }, "id");
+  if (evidence && evidence.archive_status !== "PENDING") {
+    await recordSource(evidence);
+    return evidence;
+  }
+
+  const bytes = await db.downloadFromBucket("diam-documents", doc.storage_path);
+  if (await sha256(bytes) !== doc.sha256) throw new HttpError("Intégrité de la pièce source invalide.", 409);
+  const mimeType = doc.mime_type || "application/octet-stream";
+  if (!evidence) {
+    // Concurrent requests write the same verified bytes to the same document-specific key.
+    const storagePath = `${tenant.id}/${missionId}/document-${doc.id}-${doc.sha256}`;
+    await db.upload(storagePath, bytes, mimeType, true);
+    evidence = await db.insertIfAbsent("diam_evidences", {
+      tenant_id: tenant.id, mission_id: missionId, number: `EVD-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      original_name: doc.original_name, storage_path: storagePath, mime_type: mimeType,
+      file_size: bytes.byteLength, sha256: doc.sha256, uploaded_by: who
+    }, "tenant_id,mission_id,sha256");
+    if (!evidence) [evidence] = await db.select("diam_evidences", byHash);
+    if (!evidence) throw new HttpError("L’enregistrement de la preuve n’a pas pu être confirmé.", 409);
+  }
+  if (evidence.archive_status === "PENDING") {
+    await archiveObject(db, env, tenant, {
+      object_type: "EVIDENCE", object_id: evidence.id, mission_id: missionId,
+      original_name: evidence.original_name, mime_type: mimeType, file_size: bytes.byteLength, sha256: doc.sha256, bytes
+    });
+  }
+  await recordSource(evidence);
+  return evidence;
+}
+
+async function auditChain(db, tenantId, missionId, loadedEvidence) {
   const [mission] = await db.select("diam_missions", `?tenant_id=eq.${tenantId}&id=eq.${missionId}&limit=1`);
   const [client] = mission?.client_id ? await db.select("diam_clients", `?tenant_id=eq.${tenantId}&id=eq.${mission.client_id}&limit=1`) : [];
   const questions = await db.select("diam_questions", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=reference.asc`);
   const answers = await db.select("diam_answers", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
   const findings = await db.select("diam_findings", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
-  const evidences = await db.select("diam_evidences", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=uploaded_at.desc`);
+  const evidences = loadedEvidence || await missionEvidence(db, tenantId, missionId);
   const coverageLinks = await selectAll(db, "diam_rubric_evidence_coverage", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&select=question_id,evidence_id&order=id.asc`);
   const findingLinks = findings.length ? await db.select("diam_finding_evidences", `?finding_id=in.(${findings.map((f) => f.id).join(",")})`) : [];
   const ncs = findings.length ? await db.select("diam_non_conformities", `?tenant_id=eq.${tenantId}&finding_id=in.(${findings.map((f) => f.id).join(",")})`) : [];
@@ -1895,16 +1952,19 @@ async function handleApi(request, env) {
   if (path === "/api/audit-chain") {
     const missionId = url.searchParams.get("mission_id");
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
-    const chain = await auditChain(db, tenant.id, missionId);
+    const [evidences, documents] = await Promise.all([
+      missionEvidence(db, tenant.id, missionId), missionDocuments(db, tenant.id, missionId)
+    ]);
+    const chain = await auditChain(db, tenant.id, missionId, evidences);
+    const pieces = {proofs: evidences.map(evidenceMetadata), documents};
     const question = chain.find(r => r.reference === "DGFiP-3.9");
-    if (!question) return json({ chain, result: opinion(chain) });
-    const evidences = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&order=uploaded_at.desc`);
+    if (!question) return json({ chain, result: opinion(chain), pieces });
     const lifecycle = await readLifecycle(db, tenant.id, missionId, question.question_id, evidences);
     const cy=chain.find(r=>r.reference==='DGFiP-7.3');
     const cyber=cy?await readLifecycle(db,tenant.id,missionId,cy.question_id,evidences,cyberConfig):null;
     const baseChain = applyEvidenceGates(applyLifecycleGate(chain, lifecycle), evidences);
     const effectiveChain = cyber ? applyCyberGate(baseChain,cyber) : baseChain;
-    return json({ chain: effectiveChain, result: opinion(effectiveChain), lifecycle: lifecycle.assessment });
+    return json({ chain: effectiveChain, pieces, result: opinion(effectiveChain), lifecycle: lifecycle.assessment });
   }
 
   if (path === "/api/client-link" && request.method === "GET") {
@@ -1979,6 +2039,75 @@ async function handleApi(request, env) {
     await missionIdFromFinding(db, tenant.id, id, currentUser);
     const b = await readBody(request);
     return json(await db.upsert("diam_finding_evidences", { finding_id: id, evidence_id: b.evidence_id }, "finding_id,evidence_id"), 201);
+  }
+
+  const findingReviews = path.match(/^\/api\/findings\/([a-f0-9-]{36})\/reviews$/i);
+  if (findingReviews && ["GET", "POST"].includes(request.method)) {
+    const finding = await missionIdFromFinding(db, tenant.id, findingReviews[1], currentUser);
+    const [question] = await db.select("diam_questions", `?id=eq.${finding.question_id}&tenant_id=eq.${tenant.id}`);
+    const missionId = question.mission_id;
+    const scope = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&object_type=eq.FINDING&object_id=eq.${finding.id}&event_type=eq.FINDING_COUNTER_AUDIT_RECORDED`;
+    if (request.method === "GET") {
+      return json(await selectAll(db, "diam_audit_events", scope + "&order=created_at.asc,id.asc"));
+    }
+    const body = await readBody(request);
+    const comment = typeof body.observation === "string" ? body.observation.trim() : "";
+    if (!/^[a-f0-9-]{36}$/i.test(body.request_id || "") || !comment || comment.length > 12000 ||
+        !["MAINTAINED", "CORRECTED", "MORE_WORK"].includes(body.outcome) ||
+        !Array.isArray(body.evidence_ids) || body.evidence_ids.length > 50 ||
+        body.evidence_ids.some(id => typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id))) {
+      return json({error: "Renseigne les observations, la conclusion et les preuves de la revue."}, 400);
+    }
+    const requestId = body.request_id;
+    const [existing] = await db.select("diam_audit_events", scope + `&id=eq.${requestId}`);
+    if (existing) return json(existing);
+    if (body.outcome === "CORRECTED" && !body.evidence_ids.length) {
+      return json({error: "Sélectionne au moins une preuve pour retenir « Correction démontrée »."}, 400);
+    }
+    const proofs = await missionEvidence(db, tenant.id, missionId);
+    const proofIds = [...new Set(body.evidence_ids)];
+    const selectedProofs = proofIds.map(id => proofs.find(proof => proof.id === id && /^[a-f0-9]{64}$/i.test(proof.sha256 || "")));
+    if (selectedProofs.some(proof => !proof)) return json({error: "Une preuve sélectionnée est extérieure à la mission ou sans empreinte valide."}, 400);
+    const chain = await auditChain(db, tenant.id, missionId, proofs);
+    const control = chain.find(row => row.question_id === finding.question_id);
+    const details = {
+      reference: control.reference,
+      outcome: body.outcome,
+      observation: comment,
+      evidence: selectedProofs.map(evidenceMetadata),
+      baseline: {
+        number: finding.number, summary: finding.summary,
+        recommendation: finding.recommendation, qualification: finding.retained_qualification,
+        status: finding.status, updated_at: finding.updated_at,
+        analysis: control.analyse_auditeur, decision: control.reponse_statut,
+        evidence: control.preuves
+      }
+    };
+    let review = await db.insertIfAbsent("diam_audit_events", {
+      id: requestId, tenant_id: tenant.id, mission_id: missionId, actor: who,
+      event_type: "FINDING_COUNTER_AUDIT_RECORDED", object_type: "FINDING",
+      object_id: finding.id, details
+    }, "id");
+    if (!review) [review] = await db.select("diam_audit_events", scope + `&id=eq.${requestId}`);
+    if (!review) return json({error: "Identifiant de revue indisponible."}, 409);
+    return json(review, 201);
+  }
+
+  const documentProof = path.match(/^\/api\/documents\/([a-f0-9-]{36})\/(proof|controls)$/i);
+  if (documentProof && request.method === "POST") {
+    const body = await readBody(request);
+    const questionId = documentProof[2] === "controls" ? body.question_id : null;
+    const targetId = documentProof[2] === "controls" ? questionId : body.mission_id;
+    if (typeof targetId !== "string" || !/^[a-f0-9-]{36}$/i.test(targetId)) {
+      return json({error: "Mission ou contrôle invalide."}, 400);
+    }
+    const missionId = questionId
+      ? await missionIdFromQuestion(db, tenant.id, questionId, currentUser) : targetId;
+    if (!questionId) await ensureMissionAccess(db, tenant.id, missionId, currentUser);
+    const evidence = await registerDocumentAsEvidence(db, env, tenant, missionId, documentProof[1], who);
+    if (!questionId) return json(evidenceMetadata(evidence));
+    const attached = await attachExistingEvidence(db, {tenantId: tenant.id, missionId, questionId, evidence, who});
+    return json({evidence_id: evidence.id, question_id: questionId, attached}, attached ? 201 : 200);
   }
 
   const proofControl = path.match(/^\/api\/evidences\/([a-f0-9-]{36})\/controls$/i);
@@ -2425,15 +2554,52 @@ async function handleApi(request, env) {
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
     const questions = await db.select("diam_questions", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&reference=eq.${cyber ? "DGFiP-7.3" : "DGFiP-3.9"}`);
     const question = questions[0];
-    if (!question) return json({ error: "Cette mission ne comporte pas le contrôle DGFiP-3.9." }, 400);
-    const evidences = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&order=uploaded_at.desc`);
+    if (!question) return json({ error: `Cette mission ne comporte pas le contrôle ${cyber ? "DGFiP-7.3" : "DGFiP-3.9"}.` }, 400);
+    const evidences = await missionEvidence(db, tenant.id, missionId);
     const current = await readLifecycle(db, tenant.id, missionId, question.id, evidences, cyber ? cyberConfig : undefined);
-    if (request.method === "GET") return json({ ...current, proofs: evidences.map(({id,number,original_name,sha256,mission_id}) => ({id,number,original_name,sha256,mission_id})) });
+    const versions = evidences.filter(e => e.question_id === question.id && e.original_name === matrixFile)
+      .map(e => ({...evidenceMetadata(e), uploaded_at: e.uploaded_at}));
+    const validationType = cyber ? "CYBER_REVIEW_VALIDATED" : "LIFECYCLE_REVIEW_VALIDATED";
+    const loadValidations = id => id ? selectAll(db, "diam_audit_events",
+      `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&object_type=eq.EVIDENCE&object_id=eq.${id}&event_type=eq.${validationType}&order=created_at.desc,id.asc`) : [];
+    if (request.method === "GET") {
+      const [documents, validations] = await Promise.all([
+        missionDocuments(db, tenant.id, missionId), loadValidations(current.evidence?.id)
+      ]);
+      return json({...current, proofs: evidences.map(evidenceMetadata), documents, versions, validations});
+    }
     const dossier = (cyber ? normalizeCyber : normalizeLifecycle)(b.dossier, missionId, evidences);
+    const assessment = (cyber ? assessCyber : assessLifecycle)(dossier, evidences);
+    const testId = b.validate_test_id;
+    const evaluated = assessment.tests.find(test => test.id === testId);
+    if (testId) {
+      const reviewed = cyber ? evaluated : dossier;
+      const missing = evaluated?.missing || [];
+      if (!evaluated || dossier.mode !== "REAL" || evaluated.effective === "NOT_STARTED" || missing.length ||
+          !reviewed.reviewer.trim() || !Number.isFinite(Date.parse(reviewed.reviewed_at))) {
+        return json({error: `Revue non validée. Renseigne le résultat, l’auditeur et la date. ${missing.join(" ")}`.trim()}, 409);
+      }
+    }
+    const validate = async evidence => {
+      if (!testId) return loadValidations(evidence.id);
+      const prior = await loadValidations(evidence.id);
+      if (prior.some(event => event.details.test_id === testId)) return prior;
+      const fingerprint = await sha256(new TextEncoder().encode(`${evidence.id}:${testId}:${validationType}`));
+      const id = `${fingerprint.slice(0,8)}-${fingerprint.slice(8,12)}-4${fingerprint.slice(13,16)}-a${fingerprint.slice(17,20)}-${fingerprint.slice(20,32)}`;
+      await db.insertIfAbsent("diam_audit_events", {
+        id, tenant_id: tenant.id, mission_id: missionId, actor: who, event_type: validationType,
+        object_type: "EVIDENCE", object_id: evidence.id,
+        details: {
+          test_id: testId, reference: evaluated.control || question.reference || "DGFiP-3.9",
+          result: evaluated.effective, evidence_ids: evaluated.evidence_ids, version_sha256: evidence.sha256
+        }
+      }, "id");
+      return loadValidations(evidence.id);
+    };
     const bytes = new TextEncoder().encode(JSON.stringify(dossier, null, 2));
     if (bytes.length > 1024 * 1024) return json({ error: "Matrice limitée à 1 Mo." }, 400);
     const hash = await sha256(bytes);
-    if (hash === current.evidence?.sha256) return json({ ...current, unchanged: true });
+    if (hash === current.evidence?.sha256) return json({...current, validations: await validate(current.evidence), versions, unchanged: true});
     if ((b.base_evidence_id || null) !== (current.evidence?.id || null)) return json({ error: "La matrice a été modifiée. Recharge-la avant d’enregistrer pour conserver les travaux de l’autre auditeur." }, 409);
     const storagePath = `${tenant.id}/${missionId}/${crypto.randomUUID()}-${matrixFile}`;
     await db.upload(storagePath, bytes, "application/json");
@@ -2449,7 +2615,11 @@ async function handleApi(request, env) {
       details: { previous_evidence_id: current.evidence?.id || null, sha256: hash, template: REPORT_TEMPLATE, version: APP_RELEASE.version }
     });
     const archive = await archiveObject(db, env, tenant, { object_type: "EVIDENCE", object_id: evidence.id, mission_id: missionId, original_name: matrixFile, mime_type: "application/json", file_size: bytes.length, sha256: hash, bytes });
-    return json({ dossier, assessment: (cyber ? assessCyber : assessLifecycle)(dossier, evidences), evidence: { id:evidence.id, number:evidence.number, sha256:hash }, archive }, 201);
+    return json({
+      dossier, assessment, evidence: evidenceMetadata(evidence), archive,
+      validations: await validate(evidence),
+      versions: [{...evidenceMetadata(evidence), uploaded_at: evidence.uploaded_at}, ...versions]
+    }, 201);
   }
 
   if (path === "/api/reports" && request.method === "GET") {
@@ -2497,7 +2667,9 @@ async function handleApi(request, env) {
     const historyRows=await selectAll(db,'diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=created_at.asc`);
     const audit_history=await Promise.all(historyRows.map(async e=>({id:e.id,created_at:e.created_at,actor:e.actor,event_type:e.event_type,object_type:e.object_type,object_id:e.object_id,details_sha256:await sha256(new TextEncoder().encode(canonical(e.details||{})))})));
     const rubrics=await normativeMatrix(db,tenant.id,b.mission_id);
-    const reportPayload = { documents,preparation,documentary_reviews,audit_history,rubrics,baseline: REGULATORY_BASELINE, mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:'D2F-AUDIT-TECHNICAL',purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const finding_reviews = historyRows.filter(event => event.event_type === "FINDING_COUNTER_AUDIT_RECORDED")
+      .map(({id, created_at, actor, object_id, details}) => ({id, created_at, actor, object_id, details}));
+    const reportPayload = { documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:'D2F-AUDIT-TECHNICAL',purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

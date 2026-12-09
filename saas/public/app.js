@@ -1,3 +1,5 @@
+import {bindCounterAudit} from './counter-audit-ui.mjs';
+let counterAudit;
 import {bindControlDocuments} from './control-documents.mjs';
 let controlDocumentsWorkspace;
 import {expandDossierFiles} from './dossier-files.mjs';
@@ -71,7 +73,7 @@ import { bindLifecycle, downloadFile } from "./lifecycle-ui.mjs";
 let lastReport = null;
 let missionEpoch = 0;
 const $ = (id) => document.getElementById(id);
-let state = { missions: [], missionId: "", chain: [], selected: null, documents: [], suggestions: [], clientFindings: [], selectedClientFinding: null, d2fClients: [], d2fImportedClientUpdatedAt: "", auditors: [], auditorAssignments: [], clientToken: "", clientPortal: false, demo: false, activeTab: "dashboard", authenticated: false, actor: "", authRole: "" };
+let state = { missions: [], missionId: "", chain: [], pieces: null, selected: null, documents: [], suggestions: [], clientFindings: [], selectedClientFinding: null, d2fClients: [], d2fImportedClientUpdatedAt: "", auditors: [], auditorAssignments: [], clientToken: "", clientPortal: false, demo: false, activeTab: "dashboard", authenticated: false, actor: "", authRole: "" };
 
 const DEMO_BASELINE = {
   label: "Aperçu local — DGFiP audit guide v1.3 + PDP Integrity v3.2",
@@ -80,10 +82,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.16.4",
-  release: "Réutilisation des preuves d’audit",
+  version: "1.17.0",
+  release: "Contre-audits et traçabilité des revues",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.16.4",
+  buildCommit: "local-v1.17.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -318,8 +320,20 @@ function bindEvents() {
   $("changeActiveMission").onclick=()=>run(()=>auditGuide.open(),"guideStatus");
   controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;clearControlGapProposal();},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:async()=>{await loadChain();clearControlGapProposal();}});
   dossierWorkspace=bindDossier({api,getControl:id=>state.chain.find(q=>q.question_id===id),controlLabel,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
-  bindCyber({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
-  bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
+  const openAuditControl = async reference => {
+    await loadChain();
+    const index = state.chain.findIndex(control => control.reference === reference);
+    if (index < 0) throw Error("Contrôle introuvable dans cette mission.");
+    selectQuestion(index);
+    if (state.selected?.reference === reference) $("counterAudit").scrollIntoView({block:"start"});
+  };
+  bindCyber({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain, openAuditControl });
+  bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain, openAuditControl });
+  counterAudit = bindCounterAudit({
+    api, getMission: () => state.missionId, getSelected: () => state.selected,
+    getProofs: () => state.pieces?.proofs || state.selected?.preuves || [], contentUrl: proofContentUrl,
+    act: controlAction, reportError: message => setStatus(message, "error")
+  });
   normativeWorkspace=bindNormativeRubrics({api,missionId:()=>state.missionId});
   $("loadLastReport").onclick = () => run(async () => {
     requireMission();
@@ -1016,7 +1030,7 @@ async function openMission(id) {
   state.documentId = null;
   state.suggestionId = null;
   state.selectedClientFinding = null;
-  state.chain = []; state.documents = []; state.suggestions = []; state.clientFindings = [];
+  state.chain = []; state.pieces = null; state.documents = []; state.suggestions = []; state.clientFindings = [];
   lastReport = null;
   $("report").replaceChildren();
   $("detailEmpty").hidden = false;
@@ -1138,11 +1152,15 @@ async function loadChain() {
   const data = await api(`/api/audit-chain?mission_id=${id}`);
   if (id!==state.missionId || epoch!==missionEpoch) return;
   state.chain = data.chain;
+  state.pieces = data.pieces || null;
   if(state.selected) state.selected=state.chain.find(q=>q.question_id===state.selected.question_id)||null;
   if (selectedAuditProgramId() === "CUSTOM_CDC") {$("customControlsText").value = data.chain.map(q=>q.attendu_dgfip||q.question).join("\n");preparedQuestions=data.chain.map(q=>({requirement:q.attendu_dgfip,question:q.question}));}
   $("opinion").innerHTML = `<strong>${data.result.opinion}</strong><br>${escapeHtml(data.result.reason)}`;
   renderChain();
-  if (state.selected) renderLinkedProofs();
+  if (state.selected) {
+    renderLinkedProofs();
+    counterAudit?.refresh();
+  }
 }
 
 function renderChain() {
@@ -1213,6 +1231,7 @@ function selectQuestion(index,afterSave=false) {
   }
   clearControlGapProposal();
   renderLinkedProofs();
+  counterAudit?.open();
   setStatus("", "info");
   $("applicabilityNote").innerHTML = `
     <strong>${escapeHtml(applicabilityLabel(state.selected.applicabilite_statut))}</strong><br>
@@ -1353,16 +1372,19 @@ function renderLinkedProofs() {
   const proofs = state.selected?.preuves || [];
   const linkedIds = new Set(proofs.map(proof => proof.id));
   const available = new Map();
-  for (const control of state.chain) {
-    for (const proof of control.preuves || []) {
-      if (proof.id && !linkedIds.has(proof.id)) available.set(proof.id, proof);
-    }
+  const catalog = state.pieces?.proofs || state.chain.flatMap(control => control.preuves || []);
+  const proofHashes = new Set(catalog.map(proof => proof.sha256).filter(Boolean));
+  for (const proof of catalog) {
+    if (proof.id && !linkedIds.has(proof.id)) available.set(proof.id, proof);
   }
-  const choices = [...available.values()].sort((a, b) => a.original_name.localeCompare(b.original_name, "fr"));
+  for (const document of state.pieces?.documents || []) {
+    if (!proofHashes.has(document.sha256)) available.set(`document:${document.id}`, document);
+  }
+  const choices = [...available.entries()].sort(([, a], [, b]) => a.original_name.localeCompare(b.original_name, "fr"));
   const select = $("existingControlEvidence");
   const previous = select.value;
-  select.innerHTML = `<option value="">${choices.length ? "Choisir une preuve" : "Aucune autre preuve disponible"}</option>` +
-    choices.map(proof => `<option value="${escapeHtml(proof.id)}">${escapeHtml(proof.original_name)} · ${escapeHtml(proof.number)}</option>`).join("");
+  select.innerHTML = `<option value="">${choices.length ? "Choisir une pièce" : "Aucune autre pièce disponible"}</option>` +
+    choices.map(([key, proof]) => `<option value="${escapeHtml(key)}">${escapeHtml(proof.original_name)} · ${escapeHtml(proof.number || "Dossier documentaire")}</option>`).join("");
   select.value = available.has(previous) ? previous : "";
   renderEvidenceReuseAction();
   $("linkedControlEvidence").innerHTML = proofs.length
@@ -1376,7 +1398,9 @@ async function reuseControlEvidence() {
   requireSelection();
   const proofId = $("existingControlEvidence").value;
   if (!proofId) throw Error("Choisis une preuve déjà versée dans la mission.");
-  const result = await api(`/api/evidences/${encodeURIComponent(proofId)}/controls`, {
+  const document = proofId.startsWith("document:");
+  const id = document ? proofId.slice("document:".length) : proofId;
+  const result = await api(`/api/${document ? "documents" : "evidences"}/${encodeURIComponent(id)}/controls`, {
     method: "POST",
     headers: {"content-type": "application/json"},
     body: JSON.stringify({question_id: state.selected.question_id})
