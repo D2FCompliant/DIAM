@@ -93,7 +93,7 @@ export function structuredReportHtml(out,kind='audit') {
   ${table(['Identification','Dossier'],[
     ['Entité auditée',client.name||'Non renseignée'],['Référence mission',mission.number||mission.id],['Rapport',report.report_number||'Aperçu'],
     ['Programme','PA / DGFiP'],['Période auditée',periodLabel(mission.audit_period)],['Référentiel retenu',mission.referential_version],
-    ...(extended ? [['Responsable de l’audit',out.preparation?.letter?.lead_auditor||'À renseigner']] : []),
+    ...(extended ? [['Responsable de l’audit',out.preparation?.letter?.lead_auditor||'À renseigner'],...(compactAnnexes&&out.preparation?.default_auditor ? [['Auditeur par défaut',out.preparation.default_auditor]] : [])] : []),
     ['Modèle',`${template.id} v${template.version}`],['Généré le / par',`${report.generated_at||out.generated_at||'—'} / ${report.generated_by||out.generated_by||'—'}`],
     ['Version DIAM',`${release.version||'—'} · ${release.buildCommit||'—'}`]
   ])}<p class="reportNotice">${demo?'Les données de cette mission sont des exemples. Ce document ne certifie aucune plateforme réelle.':'Document généré à partir des enregistrements de la mission. La revue, le jugement professionnel et la signature de l’auditeur restent nécessaires avant transmission.'}</p></section>
@@ -147,7 +147,7 @@ export function structuredReportHtml(out,kind='audit') {
   <section class="reportSection reportAnnex" id="pa-annex-4"><h2>Annexe D — Matrice des tests de cycle de vie</h2>${compactAnnexes ? table(['Cas','Attendu','Résultat retenu','Observé','Détails et éléments à solder','Pièces sources'],lifecycleRows()) : assessment.tests.map(t=>`<h3>${esc(t.id)} — ${esc(t.title)}</h3>${table(['Champ','Valeur'],[['Attendu',t.expected],['Résultat déclaré / retenu',`${resultLabel(t.result)} / ${resultLabel(t.effective)}`],['Observé',t.observed],['Situation / déclencheur',`${t.initial_state||''} / ${t.trigger||''}`],['Acteur',t.actor],['Facture / corrélation',`${t.invoice_id||''} / ${t.correlation_id||''}`],['Message / horodatage',`${t.message_id||''} / ${t.timestamp||''}`],['Transitions',`${t.previous_status||''} → ${t.next_status||''} ; ${t.transition_rule||''}`],['Réception / restitution SI',`${t.reception||''} / ${t.si_restitution||''}`],['Rejeu / hors ordre',`${t.replay||''} / ${t.out_of_order||''}`],['Journal',t.journal_reference],['Pièces sources',proofNames(t.evidence_ids)],['SHA-256 payload',t.payload_sha256],['Exclusion / manques',t.exclusion||t.justification||t.missing.join(' ; ')]])}`).join('')}</section>
   ${extended ? `<section class="reportSection reportAnnex" id="pa-annex-5"><h2>Annexe E — Constats, contradictoire et contre-audits</h2>
   ${table(['Contrôle / constat','Qualification / état','Constat et recommandation','Correction et contre-test','Pièces'],chain.filter(r=>r.constat).map(r=>[
-    `${r.reference} — ${r.constat}`,`${r.qualification_retenue} / ${r.statut_constat}`,[r.synthese_constat,r.recommandation].filter(Boolean).join('\n'),
+    [`${r.reference} — ${r.constat}`,compactAnnexes&&r.auditeur_constat?`Auditeur : ${r.auditeur_constat}`:''].filter(Boolean).join('\n'),`${r.qualification_retenue} / ${r.statut_constat}`,[r.synthese_constat,r.recommandation].filter(Boolean).join('\n'),
     [r.actions_correctives,r.commentaire_cloture].filter(Boolean).join('\n'),r.preuves_associees
   ]))}
   <h3>Réponses au contradictoire</h3>${table(['Constat','Date','Original','Traduction française validée','Pièce'],replies.map(r=>[
@@ -155,7 +155,7 @@ export function structuredReportHtml(out,kind='audit') {
     r.message_language==='fr'?r.message:r.translation_validated?r.french_translation:'À valider',proofNames([r.evidence_id].filter(Boolean))
   ]))}
   <h3>Contre-audits</h3>${table(['Constat initial / revue','Auditeur / date','Observation / décision','Pièces initiales','Pièces de la revue'],(out.finding_reviews||[]).map(({details:d,actor,created_at})=>[
-    [d.reference,d.baseline?.number,d.baseline?.summary].filter(Boolean).join('\n'),`${actor||'—'} / ${created_at||'—'}`,
+    [d.reference,d.baseline?.number,d.baseline?.summary].filter(Boolean).join('\n'),`${d.reviewer||actor||'—'} / ${created_at||'—'}`,
     [d.observation,({MAINTAINED:'Écart maintenu',CORRECTED:'Correction démontrée',MORE_WORK:'Travaux à compléter'})[d.outcome]].filter(Boolean).join('\n'),
     (d.baseline?.evidence||[]).map(e=>`${e.number} — ${e.original_name}`).join('\n'),(d.evidence||[]).map(e=>`${e.number} — ${e.original_name}`).join('\n')
   ]))}</section>` : ''}

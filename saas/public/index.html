@@ -423,6 +423,8 @@
                   <button id="saveAnswer" type="button" class="secondary">Enregistrer le résultat</button>
                 </div>
                 <div>
+                  <p id="findingAuditLead" class="muted"></p>
+                  <label>Auditeur du constat <input id="findingAuditor" maxlength="200" /></label>
                   <label>Synthèse du constat <textarea id="findingSummary" rows="7"></textarea></label>
                   <label>Qualification retenue
                     <select id="retainedQualification">
@@ -449,6 +451,7 @@
                 <summary>Contre-audit et historique du constat</summary>
                 <div id="counterAuditHistory"></div>
                 <div id="counterAuditForm">
+                  <label>Auditeur du contre-audit <input id="counterAuditReviewer" maxlength="200" /></label>
                   <label>Observations du contre-audit<textarea id="counterAuditObservation"></textarea></label>
                   <label>Conclusion du contre-audit<select id="counterAuditOutcome">
                     <option value="">Choisir une conclusion</option>

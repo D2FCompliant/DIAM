@@ -182,6 +182,9 @@ La correction retire les liens et dates de label hérités de l’ancien cycle.
 Le dossier technique 1.2.0 reprend les observations et vérifications des
 contrôles liés si les champs normatifs sont vides. Les annexes du rapport
 PA 1.4.0 passent en paysage, avec une ligne par scénario dans l’annexe D.
+La préparation identifie séparément le responsable et l’auditeur par défaut.
+Le nom peut être précisé dans un constat ou une nouvelle revue, sans
+réattribuer les constats et contre-audits déjà enregistrés.
 Suivi D2F-20261108-C70A7D. Aucune migration.
 
 ## Version 1.17.3 — Avancement des travaux dans le rapport PA (2026-12-09)

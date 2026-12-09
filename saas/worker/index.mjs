@@ -1545,12 +1545,21 @@ async function registerDocumentAsEvidence(db, env, tenant, missionId, documentId
   return evidence;
 }
 
+async function lastAuditPreparation(db,tenantId,missionId) {
+  const [event]=await db.select('diam_audit_events',
+    `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&object_type=eq.AUDIT_PREPARATION&order=created_at.desc&limit=1`);
+  return event;
+}
+
 async function auditChain(db, tenantId, missionId, loadedEvidence) {
   const [mission] = await db.select("diam_missions", `?tenant_id=eq.${tenantId}&id=eq.${missionId}&limit=1`);
   const [client] = mission?.client_id ? await db.select("diam_clients", `?tenant_id=eq.${tenantId}&id=eq.${mission.client_id}&limit=1`) : [];
   const questions = await db.select("diam_questions", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=reference.asc`);
   const answers = await db.select("diam_answers", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
   const findings = await db.select("diam_findings", `?tenant_id=eq.${tenantId}&question_id=in.(${questions.map((q) => q.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
+  const namedAuditors = findings.length ? await selectAll(db,"diam_audit_events",
+    `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&event_type=eq.FINDING_AUDITOR_NAMED&order=created_at.desc,id.desc`) : [];
+  const auditorByFinding = new Map(namedAuditors.reverse().map(event=>[event.object_id,event.details?.auditor_name]));
   const evidences = loadedEvidence || await missionEvidence(db, tenantId, missionId);
   const coverageLinks = await selectAll(db, "diam_rubric_evidence_coverage", `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&select=question_id,evidence_id&order=id.asc`);
   const findingLinks = findings.length ? await db.select("diam_finding_evidences", `?finding_id=in.(${findings.map((f) => f.id).join(",")})`) : [];
@@ -1593,6 +1602,7 @@ async function auditChain(db, tenantId, missionId, loadedEvidence) {
       constat_id: f?.id || "",
       constat: f?.number || "",
       synthese_constat: f?.summary || "",
+      auditeur_constat: auditorByFinding.get(f?.id) || "",
       statut_constat: f?.status || "",
       non_conformites: relatedNc.map((n) => `${n.number} [${n.status}] ${n.title}`).join(" | "),
       actions_correctives: relatedActions.map((a) => `${a.number} [${a.status}] ${a.action}`).join(" | "),
@@ -1980,19 +1990,21 @@ async function handleApi(request, env) {
   if (path === "/api/audit-chain") {
     const missionId = url.searchParams.get("mission_id");
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
-    const [evidences, documents] = await Promise.all([
-      missionEvidence(db, tenant.id, missionId), missionDocuments(db, tenant.id, missionId)
+    const [evidences, documents, preparation] = await Promise.all([
+      missionEvidence(db, tenant.id, missionId), missionDocuments(db, tenant.id, missionId), lastAuditPreparation(db,tenant.id,missionId)
     ]);
+    const plan = preparation?.details?.plan;
+    const identity = {lead_auditor:plan?.letter?.lead_auditor||"", default_auditor:plan?.default_auditor||""};
     const chain = await auditChain(db, tenant.id, missionId, evidences);
     const pieces = {proofs: evidences.map(evidenceMetadata), documents};
     const question = chain.find(r => r.reference === "DGFiP-3.9");
-    if (!question) return json({ chain, result: opinion(chain), pieces });
+    if (!question) return json({ chain, result: opinion(chain), pieces, identity });
     const lifecycle = await readLifecycle(db, tenant.id, missionId, question.question_id, evidences);
     const cy=chain.find(r=>r.reference==='DGFiP-7.3');
     const cyber=cy?await readLifecycle(db,tenant.id,missionId,cy.question_id,evidences,cyberConfig):null;
     const baseChain = applyEvidenceGates(applyLifecycleGate(chain, lifecycle), evidences);
     const effectiveChain = cyber ? applyCyberGate(baseChain,cyber) : baseChain;
-    return json({ chain: effectiveChain, pieces, result: opinion(effectiveChain), lifecycle: lifecycle.assessment });
+    return json({ chain: effectiveChain, pieces, identity, result: opinion(effectiveChain), lifecycle: lifecycle.assessment });
   }
 
   if (path === "/api/client-link" && request.method === "GET") {
@@ -2021,7 +2033,17 @@ async function handleApi(request, env) {
 
   if (path === "/api/findings" && request.method === "POST") {
     const b = await readBody(request);
-    await missionIdFromQuestion(db, tenant.id, b.question_id, currentUser);
+    const missionId = await missionIdFromQuestion(db, tenant.id, b.question_id, currentUser);
+    const auditorName = typeof b.auditor_name === "string" ? b.auditor_name.trim() : "";
+    if (auditorName.length > 200) throw new HttpError("Le nom de l’auditeur est trop long.", 400);
+    async function recordAuditor(finding) {
+      if (!auditorName) return;
+      const [prior] = await db.select("diam_audit_events",
+        `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&object_id=eq.${finding.id}&event_type=eq.FINDING_AUDITOR_NAMED&order=created_at.desc,id.desc&limit=1`);
+      if (prior?.details?.auditor_name === auditorName) return;
+      await db.insert("diam_audit_events",{tenant_id:tenant.id,mission_id:missionId,actor:who,
+        object_type:"FINDING",object_id:finding.id,event_type:"FINDING_AUDITOR_NAMED",details:{auditor_name:auditorName}});
+    }
     const q = (await db.select("diam_questions", `?id=eq.${b.question_id}&tenant_id=eq.${tenant.id}`))[0];
     const previous = (await db.select("diam_findings", `?tenant_id=eq.${tenant.id}&question_id=eq.${b.question_id}`))[0];
     if (previous) {
@@ -2033,6 +2055,7 @@ async function handleApi(request, env) {
         updated_at: new Date().toISOString()
       });
       if (!finding) return json({error: "Constat introuvable."}, 404);
+      await recordAuditor(finding);
       return json(finding, 201);
     }
     const finding = await db.upsert("diam_findings", {
@@ -2047,6 +2070,7 @@ async function handleApi(request, env) {
       created_by: who,
       updated_at: new Date().toISOString()
     }, "question_id");
+    await recordAuditor(finding);
     return json(finding, 201);
   }
 
@@ -2086,6 +2110,8 @@ async function handleApi(request, env) {
         body.evidence_ids.some(id => typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id))) {
       return json({error: "Renseigne les observations, la conclusion et les preuves de la revue."}, 400);
     }
+    const reviewer = typeof body.reviewer === "string" ? body.reviewer.trim() : "";
+    if (reviewer.length > 200) throw new HttpError("Le nom de l’auditeur de la revue est trop long.", 400);
     const requestId = body.request_id;
     const [existing] = await db.select("diam_audit_events", scope + `&id=eq.${requestId}`);
     if (existing) return json(existing);
@@ -2101,6 +2127,7 @@ async function handleApi(request, env) {
     const details = {
       reference: control.reference,
       outcome: body.outcome,
+      ...(reviewer ? {reviewer} : {}),
       observation: comment,
       evidence: selectedProofs.map(evidenceMetadata),
       baseline: {
@@ -2690,7 +2717,7 @@ async function handleApi(request, env) {
     }
     const evidences = evidenceRows.map(({id,number,original_name,sha256,uploaded_at,uploaded_by,archive_status,archive_id}) => ({id,number,original_name,sha256,uploaded_at,uploaded_by,archive_status,archive_id}));
     const documents=await db.select('diam_documents',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=uploaded_at.asc`);
-    const planEvent=(await db.select('diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&object_type=eq.AUDIT_PREPARATION&order=created_at.desc&limit=1`))[0];
+    const planEvent=await lastAuditPreparation(db,tenant.id,b.mission_id);
     const preparation=planEvent?.details?.plan||{};
     if(planEvent&&await sha256(new TextEncoder().encode(canonical(preparation)))!==planEvent.details.sha256)return json({error:'Intégrité du plan d’audit non vérifiée : rapport interrompu.'},409);
     const reviews=await db.select('diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&object_type=eq.DOSSIER_REVIEW&event_type=eq.DOSSIER_REVIEW_COMPLETED&order=created_at.desc&limit=200`);

@@ -4,7 +4,7 @@ import {downloadFile} from './lifecycle-ui.mjs';
 import {bindDocumentPicker, documentPicker, proofCheckboxes, versionHistory} from './matrix-evidence-ui.mjs';
 import {cyberDrafts} from './cyber-draft.mjs';
 
-export function bindCyber({api, getMission, getActor, run, showTab, refresh, openAuditControl}) {
+export function bindCyber({api, getMission, getActor, defaultAuditor = () => "", run, showTab, refresh, openAuditControl}) {
   const $ = id => document.getElementById(id);
   const editor = $('cyberEditor');
   const firstDomain = CYBER_CONTROLS[0].id;
@@ -70,7 +70,7 @@ export function bindCyber({api, getMission, getActor, run, showTab, refresh, ope
       <div class="lcFields">
         <label>Applicabilité<select id="cy-applicability">${[['UNKNOWN','À déterminer'],['YES','Applicable'],['NO','Non applicable']].map(([v,l]) => option(v,l,test.applicability)).join('')}</select></label>
         <label>Conclusion déclarée<select id="cy-result">${['NOT_STARTED','COMPLIANT','PARTIALLY_COMPLIANT','NON_COMPLIANT','NOT_APPLICABLE'].map(v => option(v,resultLabel(v),test.result)).join('')}</select></label>
-        ${Object.entries(CYBER_FIELDS).map(([key,label]) => `<label>${esc(label)}<textarea id="cy-${key}">${esc(test[key])}</textarea></label>`).join('')}
+        ${Object.entries(CYBER_FIELDS).map(([key,label]) => `<label>${esc(label)}<textarea id="cy-${key}"${key==='reviewer' ? ` placeholder="${esc(defaultAuditor())}"` : ''}>${esc(test[key])}</textarea></label>`).join('')}
       </div>
       <h4>Pièces sources</h4>
       <div id="cy-proofs">${proofCheckboxes(proofs,test.evidence_ids,missionId)}</div>
@@ -177,6 +177,10 @@ export function bindCyber({api, getMission, getActor, run, showTab, refresh, ope
     if (busy) return;
     if (!current?.dossier || getMission() !== missionId) throw Error('Ouvre la matrice de la mission active.');
     capture();
+    if (testId) {
+      const domain = current.dossier.tests.find(item => item.id === testId);
+      if (!domain.reviewer.trim()) domain.reviewer = defaultAuditor();
+    }
     const base = baseId(), id = missionId;
     keepDraft();
     busy = true;
