@@ -16,7 +16,7 @@
       </div>
       <div class="missionContext" id="missionContext"><span>Mission active</span><strong id="activeMissionLabel">Aucune mission ouverte</strong><button id="changeActiveMission" class="contextLink" type="button">Choisir un audit <span aria-hidden="true">↗</span></button> <button id="editMissionContext" class="contextLink" type="button" hidden>Fiche mission</button></div>
       <div class="sessionActions">
-        <details class="technicalInfo"><summary>À propos</summary><div class="technicalPopover"><div class="modePill" id="runtimeMode">Connexion API…</div><div class="baseline" id="baseline">Chargement du référentiel...</div><div class="versionStack" id="versionStack">Version DIAM : chargement...</div></div></details>
+        <details class="technicalInfo" data-dismiss-on-outside><summary>À propos</summary><div class="technicalPopover"><div class="modePill" id="runtimeMode">Connexion API…</div><div class="baseline" id="baseline">Chargement du référentiel...</div><div class="versionStack" id="versionStack">Version DIAM : chargement...</div></div></details>
         <button id="logoutButton" class="ghostButton" type="button" hidden>Se déconnecter</button>
       </div>
     </header>
@@ -38,7 +38,7 @@
       <button class="tab" id="openGuide" data-stage="conduct" type="button">Conduire l’audit</button>
       <button class="tab" id="topReport" data-stage="report" type="button">Éditer le rapport</button>
       <button id="backToReportTop" class="secondary" type="button" aria-controls="reportCard" hidden><span aria-hidden="true">↑</span> Retour au début</button>
-      <details id="auditSubmenu" class="auditSubmenu">
+      <details id="auditSubmenu" class="auditSubmenu" data-dismiss-on-outside>
         <summary>Dans cette étape</summary>
         <div class="auditMenuItems">
           <div data-menu-group="create" hidden>

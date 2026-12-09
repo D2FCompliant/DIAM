@@ -25,13 +25,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.5",
-  release: "Retour au début du rapport",
+  version: "1.18.6",
+  release: "Fermeture des menus flottants",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Retour en haut du rapport et du dossier technique depuis la navigation"
+  lastChange: "Clic à l’extérieur pour fermer les menus flottants sur tous les écrans"
 };
 
 const D2F_BUSINESS_SUITE = {

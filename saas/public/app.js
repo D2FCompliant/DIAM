@@ -85,10 +85,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.5",
+  version: "1.18.6",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.5",
+  buildCommit: "local-v1.18.6",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -260,6 +260,13 @@ async function init() {
 }
 
 function bindEvents() {
+  document.addEventListener("click", event => {
+    const path = event.composedPath();
+    for (const popup of document.querySelectorAll("details[data-dismiss-on-outside][open]")) {
+      if (!path.includes(popup)) popup.open = false;
+    }
+  }, {capture:true});
+
   window.addEventListener('beforeunload',event=>{if(controlDirty()){event.preventDefault();event.returnValue='';}});
   if ($("loginForm")) $("loginForm").onsubmit = (event) => {
     event.preventDefault();
