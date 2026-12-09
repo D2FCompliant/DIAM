@@ -37,6 +37,7 @@
       <button class="tab" id="topNewMission" data-stage="create" type="button">Créer un audit</button>
       <button class="tab" id="openGuide" data-stage="conduct" type="button">Conduire l’audit</button>
       <button class="tab" id="topReport" data-stage="report" type="button">Éditer le rapport</button>
+      <button id="backToReportTop" class="secondary" type="button" aria-controls="reportCard" hidden><span aria-hidden="true">↑</span> Retour au début</button>
       <details id="auditSubmenu" class="auditSubmenu">
         <summary>Dans cette étape</summary>
         <div class="auditMenuItems">
@@ -600,7 +601,7 @@
         <p id="cyberStatus" class="status"></p><div id="cyberEditor"></div>
       </section>
       <section class="card wide" id="reportCard" data-panel="report" hidden>
-        <h2>Revue et rapport d’audit</h2>
+        <h2 id="reportWorkspaceHeading" tabindex="-1">Revue et rapport d’audit</h2>
         <div class="reportTools reportWorkspace">
           <section aria-labelledby="reportReviewHeading">
             <h3 id="reportReviewHeading">Évaluation et preuves</h3>

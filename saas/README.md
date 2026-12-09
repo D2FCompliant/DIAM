@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.5 — Retour au début du rapport (2026-12-09)
+
+Le bouton « Retour au début » reste accessible dans la barre de navigation pendant
+la lecture du rapport ou du dossier technique. Il ramène au début de la version
+consultée.
+
+Support D2F-20261108-C70A7D.
+
 ## Version 1.18.4 — Rapport PA intermédiaire et plan d’actions (2026-12-09)
 
 La version intermédiaire distingue le calendrier de mission de la période

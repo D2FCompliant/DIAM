@@ -85,10 +85,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.4",
+  version: "1.18.5",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.4",
+  buildCommit: "local-v1.18.5",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -312,6 +312,10 @@ function bindEvents() {
   $('controlJump').onchange=()=>{selectQuestion(Number($('controlJump').value));renderControlNavigation();};
   $('controlList').onclick=()=>showTab('audit');
   $('controlSaveNext').onclick=()=>controlAction(saveAndNextControl);
+  $("backToReportTop").onclick = () => {
+    $("reportCard").scrollTop = 0;
+    $("reportWorkspaceHeading").focus({preventScroll:true});
+  };
   $("generateReport").onclick = () => run(generateReport, "reportStatus");
   bindReferenceLibrary({api,run,showTab});
   bindProgramBuilder({api,run,onPrepare:prepareCustomDefinition});
@@ -2109,6 +2113,7 @@ function showTab(name, options = {}) {
   for (const group of document.querySelectorAll("[data-menu-group]")) {
     group.hidden = group.dataset.menuGroup !== stage;
   }
+  $("backToReportTop").hidden = name !== "report";
   $("auditSubmenu").open = false;
   if (options.preserveScroll !== true) {
     if (layout) layout.scrollTop = 0;
