@@ -46,6 +46,10 @@ async function setup() {
       return params.get("limit") ? rows.slice(0,Number(params.get("limit"))) : rows;
     },
     async insert(table,row) {
+      if (table==="diam_evidences" && tables[table].some(existing=>
+        ["tenant_id","mission_id","sha256"].every(column=>existing[column]===row[column]))) {
+        throw new Error("Duplicate evidence hash in mission");
+      }
       const value={id:id(n++),submitted_at:new Date().toISOString(),...row};
       tables[table].push(value);
       return value;
@@ -138,8 +142,37 @@ test("client replies and evidence are restricted to published findings, safe to 
   assert.equal(tables.diam_client_replies[0].submitted_by,email);
   assert.equal(tables.diam_client_replies[0].translation_validated,false);
   assert.equal(tables.diam_finding_evidences.length,1);
-  assert.equal(tables.diam_evidences[1].sha256,await sha256(bytes));
+  assert.equal(tables.diam_evidences.length,1);
+  assert.equal(tables.diam_client_replies[0].evidence_id,pdfId);
+  assert.equal(tables.diam_finding_evidences[0].evidence_id,pdfId);
   form.set("submission_id",id(19));
   form.set("file",new File(["invalid"],"forged.pdf"));
   await assert.rejects(()=>portal(request(path(id(5)),"POST",form,grant.cookie)),{status:400});
+});
+
+test("operational audit evidence is retained byte for byte without inline rendering",async()=>{
+  const {request,portal,connect,tables,files}=await setup();
+  const grant=await connect();
+  const path=`/api/portal/findings/${id(5)}/reply?invite=${grant.invitation}`;
+  const examples=[
+    ["invoice.xml","<?xml version=\"1.0\"?><Invoice/>"],
+    ["events.json","{\"status\":200}"],
+    ["events.csv","id,status\r\n42,200\r\n"],
+    ["events.log","2026-12-09 Evidence receipt\n"]
+  ];
+  for (const [index,[name,content]] of examples.entries()) {
+    const form=new FormData();
+    form.set("submission_id",id(index+30));
+    form.set("language","en");
+    form.set("file",new File([content],name));
+    assert.equal((await portal(request(path,"POST",form,grant.cookie))).status,201);
+    const file=tables.diam_evidences.at(-1);
+    assert.equal(file.mime_type,"application/octet-stream");
+    assert.equal(new TextDecoder().decode(files.get(file.storage_path)),content);
+  }
+  const form=new FormData();
+  form.set("submission_id",id(40));
+  form.set("language","en");
+  form.set("file",new File([new Uint8Array([0,255,2])],"bad.csv"));
+  await assert.rejects(()=>portal(request(path,"POST",form,grant.cookie)),{status:400});
 });

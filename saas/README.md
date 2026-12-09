@@ -175,6 +175,16 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.19.1 — Formats opérationnels du portail (2026-12-09)
+
+- Une preuve déjà présente dans la mission est rattachée à la réponse et au constat par son empreinte, sans nouvelle copie.
+
+Le portail accepte les preuves XML, JSON, CSV, TXT et LOG en UTF-8, en plus
+des PDF et images. Le fichier d’origine est conservé en stockage privé sans
+exécution ni transformation, avec l’empreinte SHA-256.
+
+Support D2F-20261108-C70A7D.
+
 ## Version 1.19.0 — Portail client sécurisé (2026-12-09)
 
 Depuis le rapport, l’administrateur publie un PDF déjà versé et validé pour

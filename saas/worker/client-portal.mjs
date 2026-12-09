@@ -105,7 +105,20 @@ async function readEvidence(form) {
   const ext = file.name.split(".").at(-1).toLowerCase();
   const signatures = {pdf:[37,80,68,70,45], png:[137,80,78,71,13,10,26,10], jpg:[255,216,255], jpeg:[255,216,255]};
   const signature = signatures[ext];
-  if (!signature?.every((value,i)=>bytes[i]===value)) throw failure("Evidence must be a PDF, PNG or JPEG file.",400);
+  if (signature) {
+    if (!signature.every((value,i)=>bytes[i]===value)) throw failure("The file does not match its extension.",400);
+  } else {
+    if (!["xml","json","csv","txt","log"].includes(ext)) {
+      throw failure("Use PDF, PNG, JPEG, XML, JSON, CSV, TXT or LOG evidence.",400);
+    }
+    let text;
+    try { text=new TextDecoder("utf-8",{fatal:true}).decode(bytes).trimStart(); }
+    catch { throw failure("Text evidence must be valid UTF-8.",400); }
+    if (!text.trim() || text.includes("\0") || (ext==="xml" && !text.startsWith("<")) ||
+        (ext==="json" && !["{","["].includes(text[0]))) {
+      throw failure("The file does not match its extension.",400);
+    }
+  }
   return {name:file.name,bytes,hash:await sha256(bytes)};
 }
 
@@ -153,24 +166,31 @@ async function saveReply({db,invite,request,findingId,sign,env}) {
   const actor = invite.details.email;
   const recorded = await first(db,"diam_client_replies",`${filter}&id=eq.${id}&select=id,submitted_at`);
   if (recorded) return json(recorded);
+  let evidenceId = null;
   if (proof) {
-    const path = `${tenant_id}/${mission_id}/portal-${id}`;
-    try { await db.upload(path,proof.bytes,"application/octet-stream"); }
-    catch (error) {
-      let existing;
-      try { existing = await db.downloadFromBucket("diam-evidence",path); } catch { throw error; }
-      if (await sha256(existing)!==proof.hash) throw failure("This submission already contains different evidence.",409);
+    const byHash = `${filter}&sha256=eq.${proof.hash}&select=id`;
+    let evidence = await first(db,"diam_evidences",byHash);
+    if (!evidence) {
+      const path = `${tenant_id}/${mission_id}/portal-${proof.hash}`;
+      try { await db.upload(path,proof.bytes,"application/octet-stream"); }
+      catch (error) {
+        let existing;
+        try { existing = await db.downloadFromBucket("diam-evidence",path); } catch { throw error; }
+        if (await sha256(existing)!==proof.hash) throw failure("The stored evidence failed its integrity check.",409);
+      }
+      evidence = await db.insertIfAbsent("diam_evidences",{tenant_id,mission_id,question_id:question.id,
+        number:`EVD-${new Date().getUTCFullYear()}-${digest.slice(0,8).toUpperCase()}`,original_name:proof.name,
+        storage_path:path,mime_type:"application/octet-stream",file_size:proof.bytes.length,sha256:proof.hash,
+        expected_evidence_ref:"Preuve de réponse/correction client",uploaded_by:actor},"tenant_id,mission_id,sha256")
+        || await first(db,"diam_evidences",byHash);
     }
-    await db.insertIfAbsent("diam_evidences",{id,tenant_id,mission_id,question_id:question.id,
-      number:`EVD-${new Date().getUTCFullYear()}-${digest.slice(0,8).toUpperCase()}`,original_name:proof.name,
-      storage_path:path,mime_type:"application/octet-stream",file_size:proof.bytes.length,sha256:proof.hash,
-      expected_evidence_ref:"Preuve de réponse/correction client",uploaded_by:actor},"id");
-    await db.insertIfAbsent("diam_finding_evidences",{finding_id:findingId,evidence_id:id,usage:"CLIENT_REPLY_PROOF"},"finding_id,evidence_id");
+    evidenceId = evidence.id;
+    await db.insertIfAbsent("diam_finding_evidences",{finding_id:findingId,evidence_id:evidenceId,usage:"CLIENT_REPLY_PROOF"},"finding_id,evidence_id");
   }
   const reply = await db.insertIfAbsent("diam_client_replies",{id,tenant_id,mission_id,finding_id:findingId,
     message: message || (language === "fr" ? "Preuve déposée." : "Evidence submitted."),
     message_language:language, french_translation:language === "fr" ? message || "Preuve déposée." : null,
-    translation_validated:language === "fr",evidence_id:proof ? id : null,submitted_by:actor},"id")
+    translation_validated:language === "fr",evidence_id:evidenceId,submitted_by:actor},"id")
     || await first(db,"diam_client_replies",`${filter}&id=eq.${id}&select=id,submitted_at`);
   return json({id:reply.id,submitted_at:reply.submitted_at},201);
 }
