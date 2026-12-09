@@ -1,4 +1,4 @@
-import {blankCyber} from '../public/cyber.mjs';
+import {assessCyber,blankCyber} from '../public/cyber.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankLifecycle,normalizeLifecycle,assessLifecycle,STATUSES,TESTS,LIFECYCLE_FILE} from '../public/lifecycle.mjs';
@@ -187,4 +187,31 @@ test('the new PA model links each chapter and annex and preserves previous repor
   }
   assert.match(html, /Auditeur de recette/);
   assert.doesNotMatch(structuredReportHtml({ ...data, template: { id: 'D2F-PA-STRUCTURED', version: '1.1.0' } }), /id="pa-annex-5"/);
+});
+
+test('the PA report distinguishes documented work from a missing assessment without changing the opinion', () => {
+  const cyber = blankCyber('m1');
+  cyber.tests[0].observed = 'Revue documentaire terminée';
+  const dossier = blankLifecycle('m1');
+  dossier.tests[0].initial_state = 'Préparation du scénario';
+  const data = {
+    result: { opinion: 'AUDIT INCOMPLET' },
+    chain: [
+      { reference: 'DGFiP-1.1', reponse_statut: 'NOT_STARTED', analyse_auditeur: 'Analyse saisie' },
+      { reference: 'DGFiP-1.2', reponse_statut: 'NOT_STARTED', report_limitation: 'Contre-test requis' },
+      { reference: 'DGFiP-1.3', reponse_statut: 'NOT_STARTED' },
+      { reference: 'DGFiP-2.1', reponse_statut: 'PARTIALLY_COMPLIANT' }
+    ],
+    lifecycle: { dossier, assessment: assessLifecycle(dossier) },
+    cyber: { assessment: assessCyber(cyber) }
+  };
+  const html = structuredReportHtml(data);
+  for (const result of ['Analyse documentée — décision à prendre', 'À compléter — éléments justificatifs requis',
+    'Non évalué', 'Partiellement conforme', 'Analyse documentée — preuve source à joindre',
+    '1/17 domaines avec observations documentées', 'Scénarios documentés — démonstration à compléter', 'AUDIT INCOMPLET']) {
+    assert.ok(html.includes(result), result);
+  }
+  const historical = structuredReportHtml({ ...data, template: { id: 'D2F-PA-STRUCTURED', version: '1.2.0' } });
+  assert.match(historical, /Annexe E/);
+  assert.doesNotMatch(historical, /Analyse documentée —/);
 });

@@ -1,6 +1,6 @@
 import {esc} from './report-template.mjs';
 
-function hasAuditWork(control) {
+export function hasAuditWork(control) {
   return Boolean(control.analyse_auditeur?.trim() || control.reponse_client?.trim() ||
     control.constat_id || control.constat || control.preuves?.length || control.evidence_ids?.length);
 }

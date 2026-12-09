@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.2",
-  release: "Accès à la fiche et au rapport",
+  version: "1.17.3",
+  release: "Avancement des travaux dans le rapport PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Réactivation de la fiche et du rapport à l’ouverture de la mission et lecture du rapport enregistré"
+  lastChange: "Le rapport PA distingue les travaux documentés, les preuves à compléter et les conclusions retenues"
 };
 
 const D2F_BUSINESS_SUITE = {
