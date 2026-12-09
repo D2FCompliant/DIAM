@@ -82,10 +82,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.0",
-  release: "Contre-audits et traçabilité des revues",
+  version: "1.17.1",
+  release: "Enregistrement des travaux Cyber",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.0",
+  buildCommit: "local-v1.17.1",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -327,7 +327,7 @@ function bindEvents() {
     selectQuestion(index);
     if (state.selected?.reference === reference) $("counterAudit").scrollIntoView({block:"start"});
   };
-  bindCyber({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain, openAuditControl });
+  bindCyber({ api, getMission: () => state.missionId, getActor: () => state.actor, run, showTab, refresh: loadChain, openAuditControl });
   bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain, openAuditControl });
   counterAudit = bindCounterAudit({
     api, getMission: () => state.missionId, getSelected: () => state.selected,

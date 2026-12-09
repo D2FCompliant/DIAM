@@ -165,3 +165,26 @@ test('Cycles de vie validates an evidenced test failure without rewriting its ea
   assert.equal(out.versions[1].id, initialVersion.id);
   assert.notEqual(out.evidence.sha256, initialVersion.sha256);
 }));
+
+test('Cyber work saves while non-evaluated and can restore earlier content as a new version', async () => fixture(async ({call}) => {
+  const matrix = blankCyber(mission);
+  matrix.tests[0].observed = 'Revue documentaire enregistrée.';
+  const path = '/api/cyber';
+  const first = await call(path, {mission_id:mission, dossier:matrix});
+  assert.equal(first.status, 201, await first.clone().text());
+  const a = (await first.json()).evidence;
+  const reopened = await (await call(`${path}?mission_id=${mission}`)).json();
+  assert.equal(reopened.dossier.tests[0].result, 'NOT_STARTED');
+  assert.equal(reopened.dossier.tests[0].observed, 'Revue documentaire enregistrée.');
+  matrix.tests[0].observed = 'Revue modifiée.';
+  const b = (await (await call(path, {mission_id:mission, base_evidence_id:a.id, dossier:matrix})).json()).evidence;
+  matrix.tests[0].observed = 'Revue documentaire enregistrée.';
+  const again = await call(path, {mission_id:mission, base_evidence_id:b.id, dossier:matrix});
+  assert.equal(again.status, 201, await again.clone().text());
+  const c = await again.json();
+  assert.equal(c.versions.length, 3);
+  assert.notEqual(c.evidence.sha256, a.sha256);
+  const retried = await (await call(path, {mission_id:mission, base_evidence_id:b.id, dossier:matrix})).json();
+  assert.equal(retried.unchanged, true);
+  assert.equal(retried.evidence.id, c.evidence.id);
+}));

@@ -175,6 +175,21 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.1 — Enregistrement des travaux Cyber (2026-12-09)
+
+La fiche du domaine s’ouvre avant le tableau récapitulatif. **Enregistrer les
+travaux** est disponible dans la fiche, y compris avec la conclusion
+« Non évalué ». Une confirmation avec le numéro de version apparaît après
+l’enregistrement. La validation de la revue reste une action distincte.
+
+Un brouillon est conservé dans la fenêtre de travail par compte et mission.
+Après actualisation, il est repris si la version serveur est toujours la même.
+Les brouillons d’une autre version restent exportables. Les matrices peuvent
+revenir au contenu d’une version antérieure par une nouvelle version traçable.
+
+Suivi DIAM **D2F-20261108-C70A7D**. Aucune migration. Retour arrière applicatif
+vers 1.17.0 / `7ad14d7a797056c07b43ee3987b83251849bbc00`.
+
 ## Version 1.17.0 — Contre-audits et traçabilité des revues (2026-12-09)
 
 Depuis un contrôle avec constat enregistré, ouvrir **Contre-audit et historique

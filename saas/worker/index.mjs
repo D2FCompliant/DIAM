@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.0",
-  release: "Contre-audits et traçabilité des revues",
+  version: "1.17.1",
+  release: "Enregistrement des travaux Cyber",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Historique des contre-audits, validation explicite des revues et pièces du dossier réutilisables"
+  lastChange: "Sauvegarde depuis le domaine Cyber, récupération du brouillon après actualisation et reprise des versions"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -2596,11 +2596,14 @@ async function handleApi(request, env) {
       }, "id");
       return loadValidations(evidence.id);
     };
-    const bytes = new TextEncoder().encode(JSON.stringify(dossier, null, 2));
+    if (current.evidence && current.dossier && JSON.stringify(dossier) === JSON.stringify(current.dossier)) {
+      return json({...current, validations: await validate(current.evidence), versions, unchanged: true});
+    }
+    if ((b.base_evidence_id || null) !== (current.evidence?.id || null)) return json({ error: "La matrice a été modifiée. Recharge-la avant d’enregistrer pour conserver les travaux de l’autre auditeur." }, 409);
+    // A return to earlier content is a new revision, even though its domain data is identical.
+    const bytes = new TextEncoder().encode(JSON.stringify({...dossier, revision_id: crypto.randomUUID()}, null, 2));
     if (bytes.length > 1024 * 1024) return json({ error: "Matrice limitée à 1 Mo." }, 400);
     const hash = await sha256(bytes);
-    if (hash === current.evidence?.sha256) return json({...current, validations: await validate(current.evidence), versions, unchanged: true});
-    if ((b.base_evidence_id || null) !== (current.evidence?.id || null)) return json({ error: "La matrice a été modifiée. Recharge-la avant d’enregistrer pour conserver les travaux de l’autre auditeur." }, 409);
     const storagePath = `${tenant.id}/${missionId}/${crypto.randomUUID()}-${matrixFile}`;
     await db.upload(storagePath, bytes, "application/json");
     const evidence = await db.insert("diam_evidences", {
