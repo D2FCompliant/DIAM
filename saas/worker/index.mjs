@@ -1,5 +1,4 @@
-import {editionLanguage, recordReportDocument, reportDocuments, selectEditionReport, translateEditionBatch, validateReportDocument} from "./report-edition-store.mjs";
-import {CLIENT_EDITIONS} from "../public/report-client-edition.mjs";
+import {recordReportDocument, reportDocuments, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
 import {PA_REFERENCE_EDITIONS} from '../public/pa-reference-editions.mjs';
 import {AUDIT_REPORT_TEMPLATE, TECHNICAL_DOSSIER_TEMPLATE} from '../public/audit-report.mjs';
 import {canonical} from '../public/audit-preparation.mjs';
@@ -24,13 +23,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.0",
-  release: "Dépôt des rapports signés et édition client PA",
+  version: "1.18.1",
+  release: "Campagne de cycles de vie et traduction locale",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Les documents sont rattachés à une version du rapport et l’édition client est traduite avec ses annexes"
+  lastChange: "La campagne présente tous les scénarios et la traduction se fait localement dans les navigateurs compatibles"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -2696,22 +2695,6 @@ async function handleApi(request, env) {
       validations: await validate(evidence),
       versions: [{...evidenceMetadata(evidence), uploaded_at: evidence.uploaded_at}, ...versions]
     }, 201);
-  }
-
-  if (path === "/api/reports/client-edition" && request.method === "POST") {
-    const {mission_id: missionId, report_id: reportId, segments} = await readBody(request);
-    await ensureMissionAccess(db, tenant.id, missionId, currentUser);
-    const report = await selectEditionReport(db, tenant.id, missionId, reportId);
-    if (!report || report.payload?.template?.id !== REPORT_TEMPLATE.id) return json({error:"Version du rapport PA introuvable."},404);
-    const language = editionLanguage(report);
-    if (!CLIENT_EDITIONS[language]) return json({error:"Aucune traduction nécessaire ou langue indisponible."},400);
-    if (!Array.isArray(segments) || !segments.length || segments.length > 100 ||
-        segments.some(text=>typeof text !== "string" || !text.trim()) ||
-        segments.reduce((size,text)=>size+text.length,0)>12000) return json({error:"Lot de traduction invalide."},400);
-    if (!env.OPENAI_API_KEY) return json({error:"Le service de traduction OpenAI n’est pas configuré dans DIAM."},503);
-    const translated = await translateEditionBatch({env,language,segments});
-    if (translated.error) return json({error:openAiFriendlyError(translated.error).replace("Analyse IA","Traduction")},502);
-    return json(translated);
   }
 
   if (path === "/api/reports" && request.method === "GET") {

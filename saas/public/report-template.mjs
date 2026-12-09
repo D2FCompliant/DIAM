@@ -3,10 +3,16 @@ import {CYBER_TITLE,assessCyber} from './cyber.mjs';
 import {hasAuditWork} from './audit-guide.mjs';
 import { periodLabel } from "./audit-period.mjs";
 import { DIMENSIONS, STATUSES } from './lifecycle.mjs';
-export const REPORT_TEMPLATE = {id:'D2F-PA-STRUCTURED',version:'1.6.0',language:'fr'};
+export const REPORT_TEMPLATE = {id:'D2F-PA-STRUCTURED',version:'1.7.0',language:'fr'};
 export const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={COMPLIANT:'Conforme',PARTIALLY_COMPLIANT:'Partiellement conforme',NON_COMPLIANT:'Non conforme',NOT_STARTED:'Non évalué',NOT_APPLICABLE:'Non applicable',PASS:'Démontré',FAIL:'Échec'};
 export const resultLabel = v => labels[v]||v||'Non évalué';
+export function lifecycleCaseProgress(test) {
+  if (!test) return "Scénario à préparer";
+  if (test.effective !== "NOT_STARTED") return resultLabel(test.effective);
+  if (test.observed?.trim() || test.result !== "NOT_STARTED") return "Résultat à étayer";
+  return test.initial_state?.trim() ? "Scénario préparé — résultat opérationnel à documenter" : "Scénario à préparer";
+}
 const p=v=>`<p>${esc(v||'Non renseigné')}</p>`;
 const table=(heads,rows)=>`<table><thead><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v??'—')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">Aucun élément enregistré.</td></tr>`}</tbody></table>`;
 function domain(r) {
@@ -44,7 +50,8 @@ export function structuredReportHtml(out,kind='audit') {
   if(out.template?.id==='D2F-AUDIT-STRUCTURED'||/Audit personnalisé|RLF-C:SC/.test(out.mission?.referential_version||''))return auditReportHtml(out);
   const {mission={},client={},chain=[],client_replies:replies=[],evidences=[],lifecycle={},release={}}=out;
   const template=out.template||REPORT_TEMPLATE;
-  const editorialLifecycle = template.version === '1.6.0';
+  const campaignProgress = template.version === '1.7.0';
+  const editorialLifecycle = campaignProgress || template.version === '1.6.0';
   const concise = editorialLifecycle || template.version === '1.5.0';
   const compactAnnexes = concise || template.version === '1.4.0';
   const progressLabels = compactAnnexes || template.version === '1.3.0';
@@ -78,7 +85,10 @@ export function structuredReportHtml(out,kind='audit') {
   const groups=[...new Set(chain.map(domain))];
   const significant=chain.filter(r=>r.constat && (r.statut_constat!=='CLOSED'||r.reponse_statut!=='COMPLIANT'||r.actions_correctives||replies.some(x=>x.finding_id===r.constat_id)));
   const pending=chain.filter(r=>!['COMPLIANT','NOT_APPLICABLE'].includes(r.reponse_statut));
-  const statusRow=s=>{const d=assessment.statuses.find(x=>x.code===s.code);const t=assessment.tests.find(x=>x.id===`CDV-${s.code}`);return [s.code,s.label,s.mandatory?'Obligatoire selon événement / cas applicable':'Facultatif',d?.implemented==='YES'?'Déclaré pris en charge':d?.implemented==='NO'?'Non proposé':'À déclarer',resultLabel(t?.effective),d?.justification||t?.missing?.join(' ; ')||'',proofNames(t?.evidence_ids)];};
+  const displayedTest = test => campaignProgress ? lifecycleCaseProgress(test) : resultLabel(test?.effective);
+  const testFollowup = test => test.observed || test.exclusion || test.justification || test.missing.join(' ; ') ||
+    (campaignProgress && test.initial_state?.trim() ? 'Documenter l’exécution et les preuves associées (annexe D).' : '');
+  const statusRow=s=>{const d=assessment.statuses.find(x=>x.code===s.code);const t=assessment.tests.find(x=>x.id===`CDV-${s.code}`);return [s.code,s.label,s.mandatory?'Obligatoire selon événement / cas applicable':'Facultatif',d?.implemented==='YES'?'Déclaré pris en charge':d?.implemented==='NO'?'Non proposé':'À déclarer',displayedTest(t),d?.justification||t?.missing?.join(' ; ')||'',proofNames(t?.evidence_ids)];};
   const lifecycleRows = () => assessment.tests.map(t => {
     const details = [
       ['Situation',t.initial_state],['Déclencheur',t.trigger],['Acteur',t.actor],
@@ -89,7 +99,7 @@ export function structuredReportHtml(out,kind='audit') {
       ['SHA-256 payload',t.payload_sha256],['Exclusion',t.exclusion],['Justification',t.justification],
       ['Éléments manquants',t.missing.join(' ; ')]
     ].filter(([,v])=>String(v??'').trim()).map(([k,v])=>`${k} : ${v}`).join('\n');
-    const progress = t.effective === 'NOT_STARTED' && t.initial_state?.trim() && !t.observed?.trim()
+    const progress = campaignProgress ? displayedTest(t) : t.effective === 'NOT_STARTED' && t.initial_state?.trim() && !t.observed?.trim()
       ? 'Scénario préparé — à exécuter' : resultLabel(t.effective);
     return [`${t.id} — ${t.title}`,t.expected,progress,t.observed||'—',details||'—',proofNames(t.evidence_ids)||'—'];
   });
@@ -159,13 +169,13 @@ export function structuredReportHtml(out,kind='audit') {
   <section class="reportSection" id="pa-chapter-5"><h2>5. Audit des cycles de vie de la facture</h2><h3>5.1 Objet et exigence de contrôle</h3><p>Évaluer les statuts obligatoires et les statuts facultatifs déclarés, leur production, réception, transmission, restitution au SI, les acteurs, transitions, rejeux et traces. Un statut obligatoire doit pouvoir être traité lorsque son événement est applicable ; tous les statuts ne se produisent pas sur chaque facture.</p>${p(dossier?.scope)}
   <h3>5.2 Statuts obligatoires</h3>${table(['Code','Statut','Nature','Périmètre','Résultat','Justification / manque','Pièces'],STATUSES.filter(s=>s.mandatory).map(statusRow))}
   <h3>5.3 Statuts facultatifs</h3><p>Chaque statut déclaré implémenté fait l’objet d’une observation documentée. Les statuts non proposés sont distingués des fonctions auditées. Une déclaration, un modèle vide ou une preuve synthétique ne vaut pas démonstration.</p>
-  ${table(['Code','Statut','Nature','Périmètre','Résultat','Justification / manque','Pièces'],STATUSES.filter(s=>!s.mandatory).map(statusRow))}<h3>5.4 Corrélation, idempotence et journalisation</h3>${table(['Test','Scénario','Résultat','Observation / exclusion'],assessment.tests.filter(t=>['PARCOURS','NEGATIF','REJET'].includes(t.kind)).map(t=>[t.id,t.title,resultLabel(t.effective),t.observed||t.justification||t.missing.join(' ; ')]))}
+  ${table(['Code','Statut','Nature','Périmètre','Résultat','Justification / manque','Pièces'],STATUSES.filter(s=>!s.mandatory).map(statusRow))}<h3>5.4 Corrélation, idempotence et journalisation</h3>${table(['Test','Scénario','Résultat','Observation / exclusion'],assessment.tests.filter(t=>['PARCOURS','NEGATIF','REJET'].includes(t.kind)).map(t=>[t.id,t.title,displayedTest(t),testFollowup(t)]))}
   <h3>5.5 Encaissement et données de paiement</h3><p>Le paiement transmis (211) est distinct de l’encaissement (212). Le refus métier (210) est distinct du rejet technique ou réglementaire (213). Les tests d’encaissement sont rapprochés de DGFiP-4.1, DGFiP-4.2 et DGFiP-4.3.</p>
-  ${table(['Test','Date','Facture initiale','Encaissé cumulé','Solde','Devise','Résultat','Pièces'],assessment.tests.filter(t=>['CDV-212','PAY-212'].includes(t.id)).map(t=>[t.id,t.payment_date,t.invoice_amount,t.payment_amount,t.balance,t.currency,resultLabel(t.effective),proofNames(t.evidence_ids)]))}
+  ${table(['Test','Date','Facture initiale','Encaissé cumulé','Solde','Devise','Résultat','Pièces'],assessment.tests.filter(t=>['CDV-212','PAY-212'].includes(t.id)).map(t=>[t.id,t.payment_date,t.invoice_amount,t.payment_amount,t.balance,t.currency,displayedTest(t),proofNames(t.evidence_ids)]))}
   <h3>5.6 Conclusion sur les cycles de vie</h3>${table(['Domaine','Conclusion'],[
-    ['Statuts obligatoires',STATUSES.filter(s=>s.mandatory).map(s=>`${s.code} : ${resultLabel(assessment.tests.find(t=>t.id===`CDV-${s.code}`)?.effective)}`).join(' ; ')],
-    ['Statuts facultatifs déclarés',STATUSES.filter(s=>!s.mandatory).map(s=>`${s.code} : ${resultLabel(assessment.tests.find(t=>t.id===`CDV-${s.code}`)?.effective)}`).join(' ; ')],
-    ...DIMENSIONS.map((d,i)=>[d,resultLabel(assessment.tests.find(t=>t.id===`AXE-${i+1}`)?.effective)])])}
+    ['Statuts obligatoires',STATUSES.filter(s=>s.mandatory).map(s=>`${s.code} : ${displayedTest(assessment.tests.find(t=>t.id===`CDV-${s.code}`))}`).join(' ; ')],
+    ['Statuts facultatifs déclarés',STATUSES.filter(s=>!s.mandatory).map(s=>`${s.code} : ${displayedTest(assessment.tests.find(t=>t.id===`CDV-${s.code}`))}`).join(' ; ')],
+    ...DIMENSIONS.map((d,i)=>[d,displayedTest(assessment.tests.find(t=>t.id===`AXE-${i+1}`))])])}
   ${editorialLifecycle
     ? p(lifecycleProgress) + (remainingLifecycleChecks.length ? `<h3>Vérifications à poursuivre</h3><ul>${remainingLifecycleChecks.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>` : '')
       + (dossier?.reviewer && dossier?.reviewed_at ? p(`Revue consignée par ${dossier.reviewer} le ${dossier.reviewed_at}.`) : '')

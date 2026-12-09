@@ -755,3 +755,13 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
 .reportDeposit button {
   justify-self: start;
 }
+
+.lcCampaignList {
+  max-height: 26rem;
+  overflow: auto;
+  margin-block: .75rem;
+}
+.lcCampaignList button[aria-pressed="true"] {
+  border-color: #1464b6;
+  color: #123e6d;
+}

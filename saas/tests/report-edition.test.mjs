@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/index.mjs";
-import {translationBatches, translationSegments} from "../public/report-client-edition.mjs";
+import {translateAuditText, translationSegments} from "../public/report-client-edition.mjs";
 
 const id = n => `00000000-0000-4000-a000-${String(n).padStart(12,"0")}`;
 const [tenant, mission, otherMission, report, otherReport, question, wrongQuestion] = [1,2,3,4,5,6,7].map(id);
@@ -21,18 +21,10 @@ test("the report upload binds distinct document types to the exact snapshot and 
     diam_evidences:[], diam_audit_events:[]
   };
   const originalFetch = globalThis.fetch;
-  let translations = 0, uploads = 0;
+  let uploads = 0;
   globalThis.fetch = async (url, options={}) => {
     const {hostname, pathname, searchParams:q} = new URL(url);
-    if (hostname === "api.openai.com") {
-      const body = JSON.parse(options.body);
-      assert.equal(body.store,false);
-      assert.match(body.instructions,/approved platform \(PA\)/);
-      assert.match(body.instructions,/audit finding/);
-      assert.deepEqual(JSON.parse(body.input),["Constat d’audit"]);
-      translations++;
-      return Response.json({output:[{content:[{type:"output_text",text:'{"translations":["Audit finding"]}'}]}]});
-    }
+    assert.notEqual(hostname,"api.openai.com");
     if (pathname.startsWith("/storage/")) {
       uploads++;
       return Response.json({});
@@ -59,10 +51,6 @@ test("the report upload binds distinct document types to the exact snapshot and 
     form.set("report_document_kind",kind);
     return call("/api/evidences",{method:"POST",body:form});
   };
-  const translate = reportId => call("/api/reports/client-edition",{
-    method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({mission_id:mission,report_id:reportId,segments:["Constat d’audit"]})
-  });
   try {
     assert.equal((await deposit({reportId:otherReport})).status,400);
     assert.equal((await deposit({control:wrongQuestion})).status,400);
@@ -77,20 +65,38 @@ test("the report upload binds distinct document types to the exact snapshot and 
     const saved = await (await call(`/api/reports?mission_id=${mission}&report_id=${report}`)).json();
     assert.deepEqual(saved.report_documents.map(item=>item.kind).sort(),["CLIENT_PDF","SIGNED_PDF"]);
     assert.equal(data.diam_findings?.length || 0,0);
-    assert.equal((await translate(otherReport)).status,404);
-    assert.equal(translations,0);
-    assert.deepEqual(await (await translate(report)).json(),{translations:["Audit finding"]});
-    assert.equal(translations,1);
+    assert.equal((await call("/api/reports/client-edition",{method:"POST"})).status,404);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("translation batching keeps long annex text and avoids identical requests", () => {
+test("local English translation preserves long annex inputs and normalizes the DGFiP term", async () => {
   const text = "a".repeat(13500);
   const parts = translationSegments(text);
   assert.equal(parts.join(""),text);
   assert.ok(parts.every(part=>part.length<=7000));
-  assert.deepEqual(translationBatches(["Constat","Constat","Analyse"]),[["Constat","Analyse"]]);
-  assert.ok(translationBatches(parts).every(batch=>batch.join("").length<=7000));
+  assert.equal(await translateAuditText("Plateforme agréée","en",async text=>{
+    assert.equal(text,"Plateforme agréée");
+    return "Accredited platform";
+  }),"approved platform");
+});
+
+test("lifecycle campaign distinguishes 53 preparations from verified results", async () => {
+  const {blankLifecycle, assessLifecycle} = await import("../public/lifecycle.mjs");
+  const {lifecycleCampaignSummary} = await import("../public/lifecycle-ui.mjs");
+  const {lifecycleCaseProgress, structuredReportHtml} = await import("../public/report-template.mjs");
+  const dossier = blankLifecycle("mission");
+  for (const test of dossier.tests) test.initial_state = "Scénario prévu";
+  const assessment = assessLifecycle(dossier);
+  assert.equal(assessment.tests.length,53);
+  assert.ok(assessment.tests.every(test=>lifecycleCaseProgress(test)==="Scénario préparé — résultat opérationnel à documenter"));
+  assert.match(lifecycleCampaignSummary(assessment),/53\/53 scénarios préparés · 0\/53 cas démontrés/);
+  const report = structuredReportHtml({lifecycle:{dossier,assessment}});
+  const detail = report.split("5.4 Corrélation")[1].split("5.5 Encaissement")[0];
+  assert.match(detail,/PAR-1/);
+  assert.match(detail,/Scénario préparé — résultat opérationnel à documenter/);
+  assert.doesNotMatch(detail,/Non évalué/);
+  dossier.tests[0].observed = "Trace observée";
+  assert.equal(lifecycleCaseProgress(assessLifecycle(dossier).tests[0]),"Résultat à étayer");
 });
