@@ -175,6 +175,15 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.4 — Audit initial et annexes probatoires (2026-12-09)
+
+Un administrateur peut corriger le type d’une mission en cours en audit initial.
+La correction retire les liens et dates de label hérités de l’ancien cycle.
+Le dossier technique 1.2.0 reprend les observations et vérifications des
+contrôles liés si les champs normatifs sont vides. Les annexes du rapport
+PA 1.4.0 passent en paysage, avec une ligne par scénario dans l’annexe D.
+Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.3 — Avancement des travaux dans le rapport PA (2026-12-09)
 
 Le modèle PA 1.3.0 distingue l’analyse documentée, les éléments justificatifs

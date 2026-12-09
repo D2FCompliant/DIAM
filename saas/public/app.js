@@ -82,10 +82,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.3",
-  release: "Avancement des travaux dans le rapport PA",
+  version: "1.17.4",
+  release: "Audit initial et annexes probatoires",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.3",
+  buildCommit: "local-v1.17.4",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -277,6 +277,7 @@ function bindEvents() {
   $("missionPlanning").onclick = () => $("openAuditPlanning").click();
   $("openGuide").onclick = () => openConduct();
   $("updateMissionProfile").onclick = () => run(updateMissionProfile, "createStatus");
+  $("correctInitialAudit").onclick = () => run(correctInitialAudit, "createStatus");
   $("prepareDgfipAnalysis").onclick = () => run(prepareDgfipAnalysis, "createStatus");
   $("adminPrepareCustomAudit").onclick = () => prepareCustomAuditFromAdmin();
   $("adminOpenGlobalLibrary").onclick = () => prepareGlobalLibrary();
@@ -395,6 +396,7 @@ function prepareNewMission(options = {}) {
 }
 
 function resetMissionForm() {
+  renderMissionAuditType(null);
   $("clientName").value = "";
   $("siren").value = "";
   $("legalIdentifier").value = "";
@@ -695,6 +697,7 @@ function currentMission() {
 }
 
 function fillMissionForm(mission) {
+  renderMissionAuditType(mission);
   if (!mission) return;
   const pa=auditProgramFromMission(mission).id==='PA_DGFIP';
   $('openLifecycleReport').hidden=!pa;
@@ -1071,6 +1074,39 @@ async function createMission() {
   await refreshAll();
   openConduct();
   } finally { $("createMission").disabled = false; }
+}
+
+function renderMissionAuditType(mission) {
+  $("missionAuditType").hidden = !mission;
+  $("missionAuditTypeLabel").textContent = mission ? auditTypeLabel(mission.audit_type) : "";
+  $("correctInitialAudit").hidden = !mission || !mission.audit_type || mission.audit_type === "INITIAL" ||
+    state.demo || document.body?.classList.contains("limitedUser") ||
+    ["COMPLETED", "ARCHIVED", "CANCELLED"].includes(mission.status);
+}
+
+async function correctInitialAudit() {
+  const mission = currentMission();
+  if (!mission || mission.audit_type === "INITIAL") return;
+  const button = $("correctInitialAudit");
+  if (button.disabled) return;
+  if (!confirm(`Corriger ${mission.number} en audit initial ? Les dates héritées de l’ancien cycle et les liens de surveillance seront retirés de cette fiche.`)) return;
+  button.disabled = true;
+  try {
+    const out = await api(`/api/missions/${encodeURIComponent(mission.id)}/initial-audit`, {method: "POST"});
+    if (out.unchanged) {
+      if (state.missionId === mission.id) await loadMissions();
+      return;
+    }
+    Object.assign(mission, out.lifecycle);
+    if (state.missionId === mission.id) {
+      renderMissionAuditType(mission);
+      renderClientFacts();
+      renderMissionList();
+      setStatus("Audit initial enregistré. Génère une nouvelle version du rapport pour reprendre ce type.", "success", "createStatus");
+    }
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function updateMissionProfile() {

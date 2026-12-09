@@ -1,4 +1,4 @@
-import {AUDIT_REPORT_TEMPLATE} from '../public/audit-report.mjs';
+import {AUDIT_REPORT_TEMPLATE, TECHNICAL_DOSSIER_TEMPLATE} from '../public/audit-report.mjs';
 import {canonical} from '../public/audit-preparation.mjs';
 import {questionForControl} from '../public/audit-question.mjs';
 import {storageObjectName} from './storage-key.mjs';
@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.3",
-  release: "Avancement des travaux dans le rapport PA",
+  version: "1.17.4",
+  release: "Audit initial et annexes probatoires",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Le rapport PA distingue les travaux documentés, les preuves à compléter et les conclusions retenues"
+  lastChange: "Correction du type de mission, report des travaux vers la matrice normative et annexes PA en paysage"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1791,6 +1791,34 @@ async function handleApi(request, env) {
     return json({ client, mission, seeded_controls: controls.length, audit_program: program }, 201);
   }
 
+  const initialAuditCorrection = path.match(/^\/api\/missions\/([0-9a-f-]{36})\/initial-audit$/i);
+  if (initialAuditCorrection && request.method === "POST") {
+    requireAdminUser(currentUser);
+    const id = initialAuditCorrection[1];
+    const mission = await ensureMissionAccess(db, tenant.id, id, currentUser);
+    const lifecycle = {
+      audit_type: "INITIAL", parent_mission_id: null, initial_mission_id: null,
+      label_valid_from: null, label_valid_until: null, surveillance_year: null,
+      lifecycle_status: "INITIAL_LABEL", whats_new_required: false,
+      complementary_audit_required: false, complementary_billing_mode: null,
+      lifecycle_notes: "Audit initial. La décision et les dates de validité du label restent à renseigner."
+    };
+    if (mission.audit_type === "INITIAL") return json({unchanged: true});
+    if (["COMPLETED", "ARCHIVED", "CANCELLED"].includes(mission.status)) {
+      throw new HttpError("La correction du type d’audit est réservée aux missions en cours.", 409);
+    }
+    const previous = Object.fromEntries(Object.keys(lifecycle).map(key => [key, mission[key] ?? null]));
+    await db.insert("diam_audit_events", {
+      tenant_id: tenant.id, mission_id: id, actor: who, object_type: "MISSION", object_id: id,
+      event_type: "MISSION_AUDIT_TYPE_CORRECTION_REQUESTED", details: {previous, requested: lifecycle}
+    });
+    const filter = `?id=eq.${id}&tenant_id=eq.${tenant.id}&audit_type=eq.${mission.audit_type}`;
+    const updated = await db.patch("diam_missions", filter + (mission.updated_at ? `&updated_at=eq.${encodeURIComponent(mission.updated_at)}` : ""),
+      {...lifecycle, updated_at: new Date().toISOString()});
+    if (!updated) throw new HttpError("La mission a été modifiée entre-temps. Rouvre sa fiche avant de corriger le type.", 409);
+    return json({lifecycle});
+  }
+
   if (path.startsWith("/api/missions/") && request.method === "PATCH") {
     const missionId = path.split("/").pop();
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
@@ -2672,7 +2700,7 @@ async function handleApi(request, env) {
     const rubrics=await normativeMatrix(db,tenant.id,b.mission_id);
     const finding_reviews = historyRows.filter(event => event.event_type === "FINDING_COUNTER_AUDIT_RECORDED")
       .map(({id, created_at, actor, object_id, details}) => ({id, created_at, actor, object_id, details}));
-    const reportPayload = { documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:'D2F-AUDIT-TECHNICAL',purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const reportPayload = { documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

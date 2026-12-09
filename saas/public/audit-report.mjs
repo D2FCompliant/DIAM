@@ -1,5 +1,5 @@
 export const AUDIT_REPORT_TEMPLATE={id:'D2F-AUDIT-STRUCTURED',version:'2.1.0',language:'fr'};
-export const TECHNICAL_DOSSIER_TEMPLATE={id:'D2F-AUDIT-TECHNICAL',version:'1.1.0',language:'fr'};
+export const TECHNICAL_DOSSIER_TEMPLATE={id:'D2F-AUDIT-TECHNICAL',version:'1.2.0',language:'fr'};
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={COMPLIANT:'Conforme',NON_COMPLIANT:'Non conforme',PARTIALLY_COMPLIANT:'Partiellement conforme',NOT_APPLICABLE:'Non applicable',NOT_STARTED:'Non évalué',UNDETERMINED:'Indéterminé',APPLICABLE:'Applicable',CONDITIONAL:'Conditionnelle',EXAMINED:'Examiné',MORE_CHECKS:'Vérifications complémentaires',COMPLETED:'Terminé',NOT_COVERED:'Non couverte',PARTIAL:'Partielle',COVERED:'Couverte'};
@@ -42,7 +42,29 @@ const reportIdentity=(out,title,template)=>{const {mission={},client={},preparat
 
 function reportFacts(out){const chain=out.chain||[],evidences=out.evidences||[],domains=unique(chain.map(domain));const counts=['COMPLIANT','PARTIALLY_COMPLIANT','NON_COMPLIANT','NOT_APPLICABLE','NOT_STARTED'].map(k=>[k,chain.filter(q=>status(q)===k).length]);const significant=chain.filter(q=>status(q)==='NON_COMPLIANT'||status(q)==='PARTIALLY_COMPLIANT'||q.statut_constat!=='CLOSED'&&meaningfulFinding(q));const pending=chain.filter(q=>status(q)==='NOT_STARTED');return {chain,evidences,domains,counts,significant,pending};}
 const rubricSummaryRows=out=>(out.rubrics||[]).map(r=>[r.reference,r.title||'Rubrique normative',labels[r.applicability_state]||r.applicability_state,labels[r.examination_state]||r.examination_state,labels[r.compliance_result]||r.compliance_result,r.obligations?.length||0,r.contradictions?.join(' ')||r.conclusion||'']);
-const rubricCoverage=out=>(out.rubrics||[]).flatMap(r=>(r.obligations||[]).map(o=>[r.reference,o.reference,o.title,o.obligation_nature,labels[o.applicability_state]||o.applicability_state,labels[o.coverage_state]||o.coverage_state,labels[o.individual_result||o.legacy_result]||o.individual_result||o.legacy_result,(o.coverage_links||[]).map(l=>`${l.evidence?.number||l.evidence_id} — ${l.evidence?.original_name||''} — ${l.justification}`).join('\n'),o.observation,o.verification_remaining]));
+function rubricCoverage(out, recoverControlNotes) {
+  const controls = new Map((out.chain||[]).map(control=>[control.question_id,control]));
+  return (out.rubrics||[]).flatMap(r=>(r.obligations||[]).map(o=>{
+    const control = recoverControlNotes && o.question_id ? controls.get(o.question_id) : null;
+    const observation = o.observation?.trim() || (control?.analyse_auditeur?.trim()
+      ? `Analyse du contrôle ${control.reference} — ${control.analyse_auditeur.trim()}`
+      : control?.synthese_constat?.trim() ? `Constat du contrôle ${control.reference} — ${control.synthese_constat.trim()}` : '');
+    const pending = control && ['NOT_STARTED','PARTIALLY_COMPLIANT','NON_COMPLIANT'].includes(control.reponse_statut || 'NOT_STARTED');
+    const checks = pending ? unique([control.report_limitation?.trim(),control.recommandation?.trim()]) : [];
+    if (pending && !checks.length && control.preuves_attendues?.trim()) {
+      checks.push(`Preuves attendues par le référentiel : ${control.preuves_attendues.trim()}`);
+    }
+    const verification = o.verification_remaining?.trim() || (checks.length
+      ? `Contrôle ${control.reference} — ${checks.join('\n\n')}` : '');
+    const result = o.individual_result || o.legacy_result;
+    const resultText = recoverControlNotes && (control?.analyse_auditeur?.trim() || control?.synthese_constat?.trim()) && result === 'NOT_STARTED'
+      ? 'Analyse documentée — décision à prendre' : labels[result] || result;
+    return [r.reference,o.reference,o.title,o.obligation_nature,labels[o.applicability_state]||o.applicability_state,
+      labels[o.coverage_state]||o.coverage_state,resultText,(o.coverage_links||[]).map(l=>
+        `${l.evidence?.number||l.evidence_id} — ${l.evidence?.original_name||''} — ${l.justification}`).join('\n'),
+      observation,verification];
+  }));
+}
 const rubricHasDecision=r=>(r.applicability_state||'CONDITIONAL')!=='CONDITIONAL'||(r.examination_state||'NOT_STARTED')!=='NOT_STARTED'||(r.compliance_result||'UNDETERMINED')!=='UNDETERMINED'||Boolean(r.attestations?.length||r.contradictions?.length||String(r.conclusion||r.consolidation_justification||'').trim());
 const rubricReportSummary=out=>{const all=out.rubrics||[],decided=all.filter(rubricHasDecision),remaining=all.length-decided.length;return table(['Indicateur','Valeur'],[['Rubriques structurées',all.length],['Rubriques avec décision, attestation ou contradiction',decided.length],['Rubriques restant à consolider',remaining]])+`<h3>Rubriques significatives ou examinées</h3>`+(decided.length?table(['Rubrique','Intitulé','Applicabilité','Examen','Conclusion','Obligations','Limite / contradiction'],rubricSummaryRows({rubrics:decided}),'rubricSummary'):p('Aucune décision de rubrique enregistrée. La matrice exhaustive des rubriques et obligations reste disponible dans le dossier technique.'));};
 
@@ -71,9 +93,12 @@ export function auditReportHtml(out){const {chain,evidences,domains,counts,signi
  <footer>D2F COMPLIANT - ${esc(out.report?.report_number||'Aperçu')} - ${esc(mission.number)} - Rapport ${AUDIT_REPORT_TEMPLATE.version}</footer></article>`;
 }
 
-export function technicalDossierHtml(out){const {chain,evidences}=reportFacts(out),{mission={},documents=[],documentary_reviews=[],audit_history=[],finding_reviews=[]}=out;const evidenceRows=evidences.map(e=>[`${e.number||''} - ${e.original_name}`,chain.filter(q=>q.evidence_ids?.includes(e.id)).map(q=>q.reference).join(', '),`${e.uploaded_at||''}\n${e.uploaded_by||''}`,`${e.sha256||''}\n${e.archive_status||''} ${e.archive_id||''}`]);return `<article class="d2fReport technicalDossier">${reportIdentity(out,'Dossier technique d’audit',TECHNICAL_DOSSIER_TEMPLATE)}
+export function technicalDossierHtml(out){
+const template = {...TECHNICAL_DOSSIER_TEMPLATE,version:out.report_contract?.technical_dossier?.version||'1.1.0'};
+const recoverControlNotes = template.version === TECHNICAL_DOSSIER_TEMPLATE.version;
+const {chain,evidences}=reportFacts(out),{mission={},documents=[],documentary_reviews=[],audit_history=[],finding_reviews=[]}=out;const evidenceRows=evidences.map(e=>[`${e.number||''} - ${e.original_name}`,chain.filter(q=>q.evidence_ids?.includes(e.id)).map(q=>q.reference).join(', '),`${e.uploaded_at||''}\n${e.uploaded_by||''}`,`${e.sha256||''}\n${e.archive_status||''} ${e.archive_id||''}`]);return `<article class="d2fReport technicalDossier">${reportIdentity(out,'Dossier technique d’audit',template)}
  ${chapter('A. Index et contrôle de cohérence',table(['Élément','Nombre'],[['Contrôles',chain.length],['Documents reçus',documents.length],['Pièces rattachées',evidences.length],['Préparations documentaires',documentary_reviews.length],['Événements de traçabilité',audit_history.length]])+p('Le présent dossier conserve les textes complets enregistrés. Il ne remplace pas le rapport de jugement destiné à la lecture de synthèse.'))}
- ${chapter('B. Matrice normative et couverture',table(['Rubrique','Obligation','Intitulé','Nature','Applicabilité','Couverture','Résultat','Preuves mutualisées et justification','Observation','Reste à vérifier'],rubricCoverage(out),'normativeCoverage')+`<h3>Attestations d’examen</h3>`+table(['Rubrique','Date / auditeur','Travaux','Portée','Limites / exceptions','Conclusion','Décision et contradictions'],(out.rubrics||[]).flatMap(r=>(r.attestations||[]).map(a=>[r.reference,`${a.examined_at} / ${a.auditor_identity}`,a.work_performed,a.examination_scope,`${a.limits||''}\n${a.exceptions||''}`,a.conclusion,`${labels[a.applicability_state]||a.applicability_state} / ${labels[a.examination_state]||a.examination_state} / ${labels[a.compliance_result]||a.compliance_result}\n${(a.contradictions||[]).join(' ')}`]))),'normativeAttestations')}
+ ${chapter('B. Matrice normative et couverture',table(['Rubrique','Obligation','Intitulé','Nature','Applicabilité','Couverture','Résultat','Preuves mutualisées et justification','Observation','Reste à vérifier'],rubricCoverage(out,recoverControlNotes),'normativeCoverage')+`<h3>Attestations d’examen</h3>`+table(['Rubrique','Date / auditeur','Travaux','Portée','Limites / exceptions','Conclusion','Décision et contradictions'],(out.rubrics||[]).flatMap(r=>(r.attestations||[]).map(a=>[r.reference,`${a.examined_at} / ${a.auditor_identity}`,a.work_performed,a.examination_scope,`${a.limits||''}\n${a.exceptions||''}`,a.conclusion,`${labels[a.applicability_state]||a.applicability_state} / ${labels[a.examination_state]||a.examination_state} / ${labels[a.compliance_result]||a.compliance_result}\n${(a.contradictions||[]).join(' ')}`]))),'normativeAttestations',recoverControlNotes?'wideAuditAnnex':'')}
  ${chapter('C. Matrice exhaustive des contrôles historiques',chain.map(q=>`<article class="technicalControl"><h3>${esc(q.reference)} - ${esc(q.question)}</h3>${table(['Champ','Valeur'],[['Référentiel / paragraphe',`${q.source||q.chapter||''} - ${q.reference}`],['Exigence complète enregistrée',q.attendu_dgfip],['Preuves attendues',q.preuves_attendues],['Réponse client',q.reponse_client],['Analyse / observation auditeur',q.analyse_auditeur],['Résultat du contrôle',labels[status(q)]||status(q)],['Constat',q.synthese_constat],['Qualification / gravité',q.qualification_retenue],['Recommandation / action',q.recommandation||q.actions_correctives],['Traitement du constat',q.statut_constat],['Décision / clôture',q.commentaire_cloture],['Pièces rattachées',proofList(q,evidences)]])}</article>`).join(''),'technicalMatrix')}
  ${chapter('D. Bordereau des preuves et empreintes',table(['Pièce / fichier','Contrôles','Dépôt / déposant','SHA-256 / archivage'],evidenceRows,'evidenceTable'))}
  ${chapter('E. Registre des documents reçus',table(['Document','Type / portée','Dépôt','SHA-256'],documents.map(d=>[d.original_name,`${d.document_type||''} / ${d.document_scope||''}`,d.uploaded_at||d.created_at,d.sha256]),'documentsTable'))}
@@ -89,4 +114,4 @@ export function technicalDossierHtml(out){const {chain,evidences}=reportFacts(ou
   <h4>Pièces du constat avant la revue</h4>${table(['Numéro','Fichier','SHA-256'],proofRows(data.baseline?.evidence))}</article>`;
  }).join('')) : ''}
  ${chapter('H. Historique et validations',table(['Date','Acteur','Événement','Objet','Identifiant','Empreinte des détails'],audit_history.map(e=>[e.created_at,e.actor,e.event_type,e.object_type,e.object_id,e.details_sha256]),'historyTable'))}
- <footer>D2F COMPLIANT - ${esc(out.report?.report_number||'Aperçu')} - ${esc(mission.number)} - Dossier technique ${TECHNICAL_DOSSIER_TEMPLATE.version}</footer></article>`;}
+ <footer>D2F COMPLIANT - ${esc(out.report?.report_number||'Aperçu')} - ${esc(mission.number)} - Dossier technique ${template.version}</footer></article>`;}

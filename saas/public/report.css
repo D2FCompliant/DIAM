@@ -79,3 +79,12 @@
   .d2fReport.paProgressReport .reportSection tr { break-inside:auto; }
   .d2fReport.paProgressReport { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
 }
+
+@media print {
+  @page auditAnnex { size:A4 landscape; }
+  .d2fReport.paLandscapeAnnexes .reportAnnex,
+  .d2fReport .wideAuditAnnex { page:auditAnnex; break-before:page; }
+}
+.d2fReport #pa-annex-4 th:nth-child(5) { width:30%; }
+.d2fReport .wideAuditAnnex .normativeCoverage th:nth-child(9),
+.d2fReport .wideAuditAnnex .normativeCoverage th:nth-child(10) { width:19%; }
