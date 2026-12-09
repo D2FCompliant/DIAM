@@ -10,20 +10,20 @@ export function translationSegments(text) {
   return text.match(/.{1,6800}(?:\s+|$)|.{1,7000}/gs);
 }
 
-export function translationBatches(texts) {
-  const batches = [];
-  let batch = [], size = 0;
-  for (const text of new Set(texts)) {
-    if (batch.length >= 100 || size + text.length > 7000) {
-      if (batch.length) batches.push(batch);
-      batch = [];
-      size = 0;
-    }
-    batch.push(text);
-    size += text.length;
-  }
-  if (batch.length) batches.push(batch);
-  return batches;
+const englishTerms = [
+  [/plateformes agréées/gi, "approved platforms"], [/plateforme agréée/gi, "approved platform"],
+  [/facturation électronique/gi, "e-invoicing"], [/cycles de vie des factures/gi, "invoice lifecycles"],
+  [/cycle de vie de la facture/gi, "invoice lifecycle"], [/preuve[s]? d[’']audit/gi, "audit evidence"],
+  [/constats d[’']audit/gi, "audit findings"], [/constat d[’']audit/gi, "audit finding"],
+  [/signature électronique avancée/gi, "advanced electronic signature"]
+];
+
+export async function translateAuditText(source, language, translate) {
+  if (language !== "en") return translate(source);
+  const normalized = await translate(source);
+  return englishTerms.reduce((result,[french,english])=>result.replace(french,english),normalized)
+    .replace(/\baccredited platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform")
+    .replace(/\bauthori[sz]ed platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform");
 }
 
 export function editionTextNodes(doc) {

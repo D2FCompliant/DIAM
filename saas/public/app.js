@@ -1,4 +1,4 @@
-import {CLIENT_EDITIONS, editionTextNodes, translationBatches, translationSegments} from "./report-client-edition.mjs";
+import {CLIENT_EDITIONS, editionTextNodes, translateAuditText, translationSegments} from "./report-client-edition.mjs";
 import {bindCounterAudit} from './counter-audit-ui.mjs';
 let counterAudit;
 import {bindControlDocuments} from './control-documents.mjs';
@@ -84,10 +84,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.0",
+  version: "1.18.1",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.0",
+  buildCommit: "local-v1.18.1",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -1846,35 +1846,37 @@ async function translateClientEdition() {
   };
   button.disabled = true;
   try {
-    status("Préparation de la traduction du rapport et de ses annexes…");
+    const settings = {sourceLanguage:"fr",targetLanguage:language};
+    const translatorAPI = globalThis.Translator;
+    if (!translatorAPI || await translatorAPI.availability(settings) === "unavailable") {
+      throw Error("La traduction locale est indisponible dans ce navigateur. Ouvre DIAM dans Chrome ou Edge sur ordinateur, ou dépose un PDF traduit en interne.");
+    }
+    status("Préparation de la traduction locale…");
+    const translator = await translatorAPI.create(settings);
     const stylesheet = await fetch("./report.css");
-    if (!stylesheet.ok) throw Error("La mise en page du rapport n’a pas pu être chargée.");
+    if (!stylesheet.ok) {
+      translator.destroy();
+      throw Error("La mise en page du rapport n’a pas pu être chargée.");
+    }
     const doc = new DOMParser().parseFromString(standaloneReport(report, await stylesheet.text()), "text/html");
     const nodes = editionTextNodes(doc);
     if (clientEditionTranslations?.reportId !== report.report.id) {
       clientEditionTranslations = {reportId:report.report.id, cache:new Map()};
     }
     const {cache} = clientEditionTranslations;
-    const batches = translationBatches([doc.title, ...nodes.flatMap(node=>translationSegments(node.textContent.trim()))]
-      .filter(text=>!cache.has(text)));
-    const slots = Math.min(6,batches.length);
-    let complete = 0;
-    const controller = new AbortController();
+    const segments = [...new Set([doc.title, ...nodes.flatMap(node=>translationSegments(node.textContent.trim()))])]
+      .filter(text=>!cache.has(text));
     try {
-      await Promise.all(Array.from({length:slots}, async (_, index) => {
-        for (let i=index; i<batches.length; i+=slots) {
-          if (report.mission.id !== state.missionId) throw Error("La mission active a changé.");
-          const result = await api("/api/reports/client-edition",{
-            method:"POST",headers:{"content-type":"application/json"},signal:controller.signal,
-            body:JSON.stringify({mission_id:report.mission.id,report_id:report.report.id,segments:batches[i]})
-          });
-          batches[i].forEach((text,j)=>cache.set(text,result.translations[j]));
-          status(`Traduction en cours · ${++complete}/${batches.length}`);
-        }
-      }));
-    } catch (error) {
-      controller.abort();
-      throw error;
+      for (let i=0;i<segments.length;i++) {
+        if (report.mission.id !== state.missionId) throw Error("La mission active a changé.");
+        const text = segments[i];
+        const translated = await translateAuditText(text, language, value=>translator.translate(value));
+        if (!translated.trim()) throw Error("Un passage de la traduction est incomplet.");
+        cache.set(text, translated);
+        if (i%10===0 || i+1===segments.length) status(`Traduction locale · ${i+1}/${segments.length}`);
+      }
+    } finally {
+      translator.destroy();
     }
     for (const node of nodes) {
       const raw = node.textContent;

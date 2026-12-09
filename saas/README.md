@@ -175,6 +175,16 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.1 — Campagne des 53 cas et traduction sans API payante (2026-12-09)
+
+Le bilan de la matrice distingue préparation, démonstration et statuts à confirmer.
+La liste donne accès à chacun des 53 cas. La fiche regroupe les champs d’exécution
+autour du scénario, des traces et de la conclusion. La traduction intégrale
+utilise la fonction de traduction sur l’appareil d’un navigateur compatible
+(Chrome ou Edge sur ordinateur). Le dépôt d’une traduction relue reste disponible
+avec les autres navigateurs. Aucun appel de traduction au service OpenAI.
+Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.18.0 — Dépôt du rapport signé et édition client PA (2026-12-09)
 
 Déposer le PDF signé ou le compte rendu de validation depuis la version du rapport.
