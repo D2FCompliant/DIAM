@@ -384,6 +384,12 @@
             <section class="controlStep controlStepFull" aria-labelledby="controlProofHeading">
               <h4 id="controlProofHeading">Quelles preuves collecter et joindre à l’exigence ?</h4>
               <p id="expectedEvidence"></p>
+              <div class="row">
+                <label>Preuve déjà versée dans cette mission
+                  <select id="existingControlEvidence" disabled><option value="">Aucune autre preuve disponible</option></select>
+                </label>
+                <button id="reuseControlEvidence" class="secondary" type="button" disabled>Rattacher cette preuve</button>
+              </div>
               <div id="controlDocuments" class="controlDocuments"></div>
               <div class="row">
                 <label>Nouvelle preuve <input id="evidenceFile" type="file" multiple /></label>

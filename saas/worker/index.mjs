@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.16.3",
-  release: "Avancement des contrôles d’audit",
+  version: "1.16.4",
+  release: "Réutilisation des preuves d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Prise en compte des travaux enregistrés dans le compteur des contrôles entamés"
+  lastChange: "Rattachement direct d’une preuve existante à plusieurs contrôles de la même mission"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1453,6 +1453,41 @@ async function recordDocumentEvidence(db,tenantId,missionId,who,doc,evidence){
   if(!rows.length)await db.insert('diam_audit_events',{tenant_id:tenantId,mission_id:missionId,actor:who,event_type:'DOCUMENT_LINKED_TO_CONTROL',object_type:'EVIDENCE',object_id:evidence.id,details:{source_document_id:doc.id,question_id:evidence.question_id,sha256:evidence.sha256,original_name:doc.original_name}});
 }
 
+async function attachExistingEvidence(db, {tenantId, missionId, questionId, evidence, who}) {
+  if (evidence.question_id === questionId) return false;
+
+  const scope = `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&question_id=eq.${questionId}&evidence_id=eq.${evidence.id}&order=id.asc&limit=1`;
+  let [link] = await db.select("diam_rubric_evidence_coverage", scope);
+  let attached = false;
+  if (!link) {
+    const obligationScope = `?tenant_id=eq.${tenantId}&question_id=eq.${questionId}&relation_type=eq.PRIMARY&order=id.asc&limit=1`;
+    let [obligation] = await db.select("diam_rubric_obligations", obligationScope);
+    if (!obligation) {
+      await ensureMissionRubrics(db, tenantId, missionId);
+      [obligation] = await db.select("diam_rubric_obligations", obligationScope);
+    }
+    if (!obligation) throw new HttpError("Impossible de rattacher la preuve à cette obligation.", 409);
+
+    link = await db.insertIfAbsent("diam_rubric_evidence_coverage", {
+      tenant_id: tenantId, mission_id: missionId, rubric_id: obligation.rubric_id,
+      question_id: questionId, evidence_id: evidence.id, created_by: who,
+      justification: "Pièce rattachée par l’auditeur pour examen de l’exigence."
+    }, "rubric_id,question_id,evidence_id");
+    attached = Boolean(link);
+    if (!link) [link] = await db.select("diam_rubric_evidence_coverage", scope);
+  }
+  if (!link) throw new HttpError("Le lien n’a pas pu être confirmé. Réessaie le rattachement.", 409);
+
+  // Reuse the link ID so a retry can finish the audit event after a partial failure.
+  await db.insertIfAbsent("diam_audit_events", {
+    id: link.id, tenant_id: tenantId, mission_id: missionId, actor: link.created_by || who,
+    event_type: "NORMATIVE_EVIDENCE_LINKED", object_type: "AUDIT_RUBRIC", object_id: link.rubric_id,
+    details: {evidence_id: evidence.id, question_ids: [questionId], coverage_state: "UNCHANGED"},
+    ...(link.created_at ? {created_at: link.created_at} : {})
+  }, "id");
+  return attached;
+}
+
 async function auditChain(db, tenantId, missionId) {
   const [mission] = await db.select("diam_missions", `?tenant_id=eq.${tenantId}&id=eq.${missionId}&limit=1`);
   const [client] = mission?.client_id ? await db.select("diam_clients", `?tenant_id=eq.${tenantId}&id=eq.${mission.client_id}&limit=1`) : [];
@@ -1946,6 +1981,18 @@ async function handleApi(request, env) {
     return json(await db.upsert("diam_finding_evidences", { finding_id: id, evidence_id: b.evidence_id }, "finding_id,evidence_id"), 201);
   }
 
+  const proofControl = path.match(/^\/api\/evidences\/([a-f0-9-]{36})\/controls$/i);
+  if (proofControl && request.method === "POST") {
+    const {question_id: questionId} = await readBody(request);
+    if (!/^[a-f0-9-]{36}$/i.test(questionId || "")) return json({error: "Contrôle invalide."}, 400);
+    const missionId = await missionIdFromQuestion(db, tenant.id, questionId, currentUser);
+    const [evidence] = await db.select("diam_evidences",
+      `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&id=eq.${proofControl[1]}`);
+    if (!evidence) return json({error: "Preuve introuvable dans cette mission."}, 404);
+    const attached = await attachExistingEvidence(db, {tenantId: tenant.id, missionId, questionId, evidence, who});
+    return json({evidence_id: evidence.id, question_id: questionId, attached}, attached ? 201 : 200);
+  }
+
   const proofContent = path.match(/^\/api\/evidences\/([a-f0-9-]{36})\/content$/);
   if (proofContent && request.method === "GET") {
     const missionId = url.searchParams.get("mission_id");
@@ -1995,29 +2042,9 @@ async function handleApi(request, env) {
     }
     const [prior] = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&sha256=eq.${hash}`);
     if (prior) {
-      if (questionId && prior.question_id !== questionId) {
-        const filter = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&question_id=eq.${questionId}`;
-        const obligationFilter = `?tenant_id=eq.${tenant.id}&question_id=eq.${questionId}&relation_type=eq.PRIMARY&order=id.asc&limit=1`;
-        let [obligation] = await db.select("diam_rubric_obligations", obligationFilter);
-        if (!obligation) {
-          await ensureMissionRubrics(db, tenant.id, missionId);
-          [obligation] = await db.select("diam_rubric_obligations", obligationFilter);
-        }
-        if (!obligation) throw new HttpError("Impossible de rattacher la preuve à cette obligation.", 409);
-        const [link] = await db.select("diam_rubric_evidence_coverage", filter + `&evidence_id=eq.${prior.id}`);
-        if (!link) {
-          await db.upsert("diam_rubric_evidence_coverage", {
-            tenant_id: tenant.id, mission_id: missionId, rubric_id: obligation.rubric_id,
-            question_id: questionId, evidence_id: prior.id, created_by: who,
-            justification: "Pièce rattachée par l’auditeur pour examen de l’exigence."
-          }, "rubric_id,question_id,evidence_id");
-          await db.insert("diam_audit_events", {
-            tenant_id: tenant.id, mission_id: missionId, actor: who, event_type: "NORMATIVE_EVIDENCE_LINKED",
-            object_type: "AUDIT_RUBRIC", object_id: obligation.rubric_id,
-            details: {evidence_id: prior.id, question_ids: [questionId], coverage_state: "UNCHANGED"}
-          });
-        }
-      }
+      if (questionId) await attachExistingEvidence(db, {
+        tenantId: tenant.id, missionId, questionId, evidence: prior, who
+      });
       if (sourceDocument && prior.question_id === questionId) {
         await recordDocumentEvidence(db, tenant.id, missionId, who, sourceDocument, prior);
       }

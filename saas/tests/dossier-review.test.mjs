@@ -66,8 +66,9 @@ test('simultaneous launch clicks produce one provider request',async()=>{const h
 test('control proof reuse keeps one stored original, scopes access and preserves the coverage decision', async () => {
   const evidenceId = '00000000-0000-4000-a000-000000000008';
   const questionId = '00000000-0000-4000-a000-000000000009';
+  const originalQuestionId = '00000000-0000-4000-a000-000000000010';
   const proof = {
-    id: evidenceId, question_id: 'prior', tenant_id: tenant, mission_id: mid,
+    id: evidenceId, question_id: originalQuestionId, tenant_id: tenant, mission_id: mid,
     sha256: await sha256(bytes), storage_path: `${tenant}/${mid}/fixture.txt`, original_name: 'fixture.txt'
   };
   const env = {
@@ -78,7 +79,7 @@ test('control proof reuse keeps one stored original, scopes access and preserves
   const cookie = `diam_session=${payload}.${createHmac('sha256', env.DIAM_SESSION_SECRET).update(payload).digest('hex')}`;
   const oldFetch = globalThis.fetch;
   const writes = [];
-  let assignment = true, verified = true, linked = false, storageReads = 0;
+  let assignment = true, verified = true, linked = null, event = null, failEvent = true, storageReads = 0;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname.includes('/storage/')) {
@@ -91,23 +92,35 @@ test('control proof reuse keeps one stored original, scopes access and preserves
     if (table === "diam_tenants") return Response.json([{id: tenant}]);
     if (options.method === 'POST') {
       const row = JSON.parse(options.body);
+      if (table === 'diam_audit_events') {
+        if (failEvent) {
+          failEvent = false;
+          return new Response('Journal indisponible', {status: 500});
+        }
+        if (event) return Response.json([]);
+        event = row;
+      }
+      if (table === 'diam_rubric_evidence_coverage') linked = {...row, id: 'coverage-id'};
       writes.push({table, row});
-      if (table === 'diam_rubric_evidence_coverage') linked = true;
-      return Response.json([row]);
+      return Response.json([table === 'diam_rubric_evidence_coverage' ? linked : row]);
     }
     if (table === 'diam_mission_auditors') return Response.json(assignment ? [{id: 'assigned'}] : []);
     if (table === 'diam_evidences') {
       assert.equal(query.get('tenant_id'), `eq.${tenant}`);
       assert.equal(query.get('mission_id'), `eq.${mid}`);
+      const id = query.get('id');
+      if (id && id !== `eq.${evidenceId}`) return Response.json([]);
     }
     return Response.json({
       diam_tenants: [{id: tenant}],
       diam_users: [{id: 'user', role: 'AUDITOR', status: 'ACTIVE'}],
       diam_missions: [{id: mid}],
-      diam_questions: [{id: questionId, mission_id: mid}],
+      diam_questions: [questionId, originalQuestionId]
+        .filter(id => !query.has('id') || query.get('id') === `eq.${id}`)
+        .map((id, i) => ({id, mission_id: mid, reference: `§${i + 1}`})),
       diam_evidences: [proof],
       diam_rubric_obligations: [{id: 'obligation', rubric_id: 'rubric'}],
-      diam_rubric_evidence_coverage: linked ? [{id: 'link'}] : []
+      diam_rubric_evidence_coverage: linked ? [linked] : []
     }[table] || []);
   };
   const request = (path, options) => worker.fetch(new Request('https://diam.test' + path, {headers: {cookie}, ...options}), env);
@@ -119,15 +132,37 @@ test('control proof reuse keeps one stored original, scopes access and preserves
     form.set('question_id', questionId);
     return request('/api/evidences', {method: 'POST', body: form});
   };
+  const reuse = (id = evidenceId) => worker.fetch(new Request(`https://diam.test/api/evidences/${id}/controls`, {
+    method: 'POST',
+    headers: {cookie, 'content-type': 'application/json'},
+    body: JSON.stringify({question_id: questionId})
+  }), env);
   try {
-    const first = await attach();
-    assert.equal(first.status, 200, await first.clone().text());
-    assert.equal((await first.json()).id, evidenceId);
-    assert.equal((await attach()).status, 200);
+    const foreign = await reuse('00000000-0000-4000-a000-000000000099');
+    assert.equal(foreign.status, 404);
+    assert.equal(writes.length, 0);
+    const failed = await reuse();
+    assert.equal(failed.status, 500);
+    assert.match((await failed.json()).error, /Journal indisponible/);
+    const retried = await reuse();
+    assert.equal(retried.status, 200, await retried.clone().text());
+    assert.deepEqual(await retried.json(), {evidence_id: evidenceId, question_id: questionId, attached: false});
+    assert.equal((await reuse()).status, 200);
+    const duplicateUpload = await attach();
+    assert.equal(duplicateUpload.status, 200);
+    assert.equal((await duplicateUpload.json()).id, evidenceId);
     assert.deepEqual(writes.map(x => x.table), ['diam_rubric_evidence_coverage', 'diam_audit_events']);
     assert.equal(writes[0].row.question_id, questionId);
     assert.equal(writes[1].row.details.coverage_state, 'UNCHANGED');
     assert.equal(storageReads, 0);
+    const response = await request(`/api/audit-chain?mission_id=${mid}`);
+    assert.equal(response.status, 200, await response.clone().text());
+    const {chain} = await response.json();
+    assert.equal(chain.length, 2);
+    for (const control of chain) {
+      assert.deepEqual(control.evidence_ids, [evidenceId]);
+      assert.equal(control.preuves[0].sha256, proof.sha256);
+    }
     const direct = await request(content);
     assert.equal(direct.status, 200);
     assert.equal(direct.headers.get('content-type'), 'application/octet-stream');
@@ -136,6 +171,7 @@ test('control proof reuse keeps one stored original, scopes access and preserves
     assert.equal((await request(content)).status, 409);
     assignment = false;
     assert.equal((await request(content)).status, 403);
+    assert.equal((await reuse()).status, 403);
     assert.equal(storageReads, 2);
   } finally {
     globalThis.fetch = oldFetch;

@@ -28,6 +28,7 @@ function renderControlNavigation(){
  for(const id of ['draftControlAnalysis','draftFinding','attachControlDocument','existingControlDocument'])if($(id))$(id).disabled=controlBusy||index<0;
  for(const id of [...answerFields,...findingFields,'findingStatus','evidenceFile'])$(id).disabled=controlBusy;
  $('controlPrevious').disabled=controlBusy||index<=0;$('controlNext').disabled=controlBusy||index<0||index>=state.chain.length-1;
+ renderEvidenceReuseAction();
  $('controlSaveNext').textContent = 'Enregistrer et aller au prochain point à traiter';
 }
 async function controlAction(fn){if(controlBusy)return;controlBusy=true;renderControlNavigation();try{await run(fn,'actionStatus');}finally{controlBusy=false;renderControlNavigation();}}
@@ -79,10 +80,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.16.3",
-  release: "Avancement des contrôles d’audit",
+  version: "1.16.4",
+  release: "Réutilisation des preuves d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.16.3",
+  buildCommit: "local-v1.16.4",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -293,6 +294,8 @@ function bindEvents() {
   $("saveFinding").onclick = () => controlAction(saveFinding);
   $("closeFinding").onclick = () => controlAction(updateFindingStatus);
   $("uploadEvidence").onclick = () => controlAction(uploadEvidence);
+  $("existingControlEvidence").onchange = renderEvidenceReuseAction;
+  $("reuseControlEvidence").onclick = () => controlAction(reuseControlEvidence);
   $("analyzeControlGap").onclick = () => controlAction(analyzeControlGap);
   $("useControlGapProposal").onclick = () => controlAction(applyControlGapProposal);
   $("auditorAnalysis").addEventListener("input", clearControlGapProposal);
@@ -1186,6 +1189,7 @@ function selectQuestion(index,afterSave=false) {
   if(!state.chain[index]||(!afterSave&&controlBusy))return;
   if(!afterSave&&!allowControlLeave())return;
   state.selected = state.chain[index];
+  $("existingControlEvidence").value = "";
   $("detailEmpty").hidden = true;
   $("detail").hidden = false;
   const reference=state.selected.reference||'';const title=state.selected.question||'';
@@ -1339,13 +1343,48 @@ function proofContentUrl(proof) {
   return `/api/evidences/${encodeURIComponent(proof.id)}/content?mission_id=${encodeURIComponent(state.missionId)}`;
 }
 
+function renderEvidenceReuseAction() {
+  const select = $("existingControlEvidence");
+  select.disabled = controlBusy || state.demo || select.options?.length <= 1;
+  $("reuseControlEvidence").disabled = select.disabled || !select.value;
+}
+
 function renderLinkedProofs() {
   const proofs = state.selected?.preuves || [];
+  const linkedIds = new Set(proofs.map(proof => proof.id));
+  const available = new Map();
+  for (const control of state.chain) {
+    for (const proof of control.preuves || []) {
+      if (proof.id && !linkedIds.has(proof.id)) available.set(proof.id, proof);
+    }
+  }
+  const choices = [...available.values()].sort((a, b) => a.original_name.localeCompare(b.original_name, "fr"));
+  const select = $("existingControlEvidence");
+  const previous = select.value;
+  select.innerHTML = `<option value="">${choices.length ? "Choisir une preuve" : "Aucune autre preuve disponible"}</option>` +
+    choices.map(proof => `<option value="${escapeHtml(proof.id)}">${escapeHtml(proof.original_name)} · ${escapeHtml(proof.number)}</option>`).join("");
+  select.value = available.has(previous) ? previous : "";
+  renderEvidenceReuseAction();
   $("linkedControlEvidence").innerHTML = proofs.length
     ? `<h5>Preuves rattachées à cette exigence</h5><ul>${proofs.map(proof =>
       `<li><a href="${escapeHtml(proofContentUrl(proof))}">${escapeHtml(proof.number)} · ${escapeHtml(proof.original_name)}</a></li>`
     ).join("")}</ul>`
     : '<p class="muted">Aucune preuve rattachée à cette exigence.</p>';
+}
+
+async function reuseControlEvidence() {
+  requireSelection();
+  const proofId = $("existingControlEvidence").value;
+  if (!proofId) throw Error("Choisis une preuve déjà versée dans la mission.");
+  const result = await api(`/api/evidences/${encodeURIComponent(proofId)}/controls`, {
+    method: "POST",
+    headers: {"content-type": "application/json"},
+    body: JSON.stringify({question_id: state.selected.question_id})
+  });
+  $("existingControlEvidence").value = "";
+  clearControlGapProposal();
+  await loadChain();
+  setStatus(result.attached ? "Preuve rattachée à cette exigence." : "Cette preuve est déjà rattachée à cette exigence.", "success");
 }
 
 async function uploadEvidence() {

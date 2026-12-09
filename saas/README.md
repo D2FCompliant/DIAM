@@ -175,6 +175,17 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.16.4 — Réutilisation des preuves d’audit (2026-12-09)
+
+Depuis la fiche d’un contrôle, sélectionner une preuve déjà utilisée dans un
+autre contrôle de la mission puis cliquer sur **Rattacher cette preuve**. Les
+deux contrôles référencent la même preuve, avec son numéro, son fichier et
+son empreinte SHA-256. Le rattachement s’ajoute à l’historique d’audit et laisse
+la décision de conformité et l’état de couverture à l’auditeur.
+
+Suivi DIAM **D2F-20261108-C70A7D**. Aucune migration. Retour arrière applicatif
+vers 1.16.3 / `b503dc032d96e03a02d3c664f15f980f70bea2e6`. Les liens restent compatibles.
+
 ## Version 1.16.3 — Avancement des contrôles d’audit (2026-12-09)
 
 Le compteur inclut les contrôles dont la réponse, l’analyse, une preuve, un
