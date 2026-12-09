@@ -50,7 +50,7 @@
   .d2fReport thead { display:table-header-group; }
   .d2fReport th { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
 }
-@media(max-width:700px){.lcFields{grid-template-columns:1fr}.d2fReport{padding:12px}}
+@media screen and (max-width:700px){.lcFields{grid-template-columns:1fr}.d2fReport{padding:12px}}
 .d2fReport td { white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; }
 .d2fReport .reportControl { margin-top:20px; }
 .d2fReport .reportControl th:first-child { width:24%; }

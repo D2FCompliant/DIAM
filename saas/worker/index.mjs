@@ -1,3 +1,4 @@
+import {readInterimDetails} from "../public/report-interim.mjs";
 import translationModels from "../public/translation-models.json" with {type:"json"};
 import {recordReportDocument, reportDocuments, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
 import {PA_REFERENCE_EDITIONS} from '../public/pa-reference-editions.mjs';
@@ -24,13 +25,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.3",
-  release: "Traduction dans Safari et revue Cyber",
+  version: "1.18.4",
+  release: "Rapport intermédiaire et plan d’actions",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Le moteur local fonctionne aussi dans Safari et la revue Cyber distingue l’identité et la date"
+  lastChange: "Plan d’actions versionné, période effectivement auditée et protection des références en traduction"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1828,7 +1829,7 @@ async function handleApi(request, env) {
       label_valid_from: null, label_valid_until: null, surveillance_year: null,
       lifecycle_status: "INITIAL_LABEL", whats_new_required: false,
       complementary_audit_required: false, complementary_billing_mode: null,
-      lifecycle_notes: "Audit initial. La décision et les dates de validité du label restent à renseigner."
+      lifecycle_notes: "Audit initial. Décision d’immatriculation à confirmer."
     };
     if (mission.audit_type === "INITIAL") return json({unchanged: true});
     if (["COMPLETED", "ARCHIVED", "CANCELLED"].includes(mission.status)) {
@@ -2748,6 +2749,7 @@ async function handleApi(request, env) {
     const cyberQuestion = chain.find(r => r.reference === 'DGFiP-7.3');
     const cyber = cyberQuestion ? await readLifecycle(db, tenant.id, b.mission_id, cyberQuestion.question_id, evidenceRows, cyberConfig) : null;
     if(cyber)readinessChain=applyCyberGate(readinessChain,cyber);
+    const interim = lifecycleQuestion ? readInterimDetails(b.interim || {}) : null;
     const recordedResult=opinion(chain),readinessResult=opinion(readinessChain);
     const result={...recordedResult};
     if(result.opinion==='CONFORME'&&readinessResult.opinion!=='CONFORME'){
@@ -2755,7 +2757,7 @@ async function handleApi(request, env) {
       result.reason=`Le jugement enregistré ne peut pas être présenté comme favorable avant la levée des limites probatoires. ${readinessResult.reason}`;
     }
     if (cyber && cyber.assessment.status !== 'COMPLIANT') { if(result.opinion === 'CONFORME') result.opinion='AUDIT INCOMPLET'; result.reason += ' Cybersécurité : '+cyber.assessment.issues.join(' '); }
-    if (lifecycleQuestion && !mission.audit_period) { result.opinion = "AUDIT INCOMPLET"; result.reason += " Période auditée à renseigner dans la fiche mission."; }
+    if (lifecycleQuestion && !interim.audited_period) { result.opinion = "AUDIT INCOMPLET"; result.reason += " Période effectivement auditée à confirmer."; }
     if (lifecycleQuestion && clientReplies.some(r => r.message_language !== "fr" && (!r.french_translation || !r.translation_validated))) {
       result.opinion = "AUDIT INCOMPLET";
       result.reason = "Au moins une réponse client nécessite une traduction française validée.";
@@ -2772,7 +2774,7 @@ async function handleApi(request, env) {
     const rubrics=await normativeMatrix(db,tenant.id,b.mission_id);
     const finding_reviews = historyRows.filter(event => event.event_type === "FINDING_COUNTER_AUDIT_RECORDED")
       .map(({id, created_at, actor, object_id, details}) => ({id, created_at, actor, object_id, details}));
-    const reportPayload = { documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const reportPayload = { interim,documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

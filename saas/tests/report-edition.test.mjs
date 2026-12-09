@@ -132,3 +132,40 @@ test("the translation download only accepts pinned static assets and sends no re
     globalThis.fetch=originalFetch;
   }
 });
+
+test("English audit labels bypass defective machine wording and protected literals survive destructive masking", async () => {
+  const lead = "Patrice GLEIZES";
+  const file = "ADEMICO-PA Hébergement v1.11.pdf";
+  const hash = "a".repeat(64);
+  for (const [source, target] of [
+    ["3. Méthode d’audit et chaîne probatoire", "3. Audit methodology and audit evidence chain"],
+    ["5.2 Statuts obligatoires", "5.2 Mandatory statuses"],
+    ["Encaissée", "Payment received"],
+    ["Qualification de l’hébergement", "Cloud hosting qualification"]
+  ]) {
+    assert.equal(await translateAuditText(source,"en",()=>assert.fail("The published wording should be reused")),target);
+  }
+  const refs = ["DGFiP-A5","ISO/IEC 27001:2022","XP Z12-012","Factur-X","Bleu",lead,file,hash,"EVD-2026-CF4FA5D5"];
+  const source = `Rapport ${refs.join(" / ")} terminé`;
+  const output = await translateAuditText(source,"en",async text=>{
+    assert.ok(!refs.some(ref=>text.includes(ref)));
+    return /ZXQ/.test(text) ? "Corrupted placeholders" : {"Rapport":"Report","terminé":"completed"}[text];
+  },[lead,file]);
+  assert.equal(output,`Report ${refs.join(" / ")} completed`);
+});
+
+test("a PA report snapshots and renders ranked actions separately from the planned audit schedule", async () => {
+  const {readInterimDetails} = await import("../public/report-interim.mjs");
+  const {structuredReportHtml,standaloneReport,REPORT_TEMPLATE} = await import("../public/report-template.mjs");
+  const input = readInterimDetails({actionPlan:"P1 | DGFiP-3.9 | Tester les cycles de vie.\nP0 | DGFiP-A5 | Vérifier le périmètre.",auditedFrom:"2026-12-09",auditedUntil:"2026-12-10"});
+  const out = {template:REPORT_TEMPLATE,mission:{audit_period:"[2026-12-01,2027-01-01)"},
+    interim:input,report:{report_number:"RAP-2026-8B656C97"}};
+  const report = structuredReportHtml(out);
+  const plan = report.split('id="pa-chapter-9"')[1].split("</section>")[0];
+  assert.match(plan, /Plan d’actions consolidé/);
+  assert.ok(plan.indexOf("DGFiP-A5") < plan.indexOf("DGFiP-3.9"));
+  assert.match(report,/Période prévisionnelle de la mission<\/td><td>2026-12-01 au 2026-12-31/);
+  assert.match(report,/Période effectivement auditée<\/td><td>2026-12-09 au 2026-12-10/);
+  assert.match(standaloneReport(out),/<head>[\s\S]*@bottom-left[\s\S]*<\/head><body>/);
+  assert.throws(()=>readInterimDetails({actionPlan:"P9 | DGFiP-A5 | Action"}),/Plan d’actions invalide/);
+});
