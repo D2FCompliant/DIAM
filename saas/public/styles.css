@@ -719,3 +719,29 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
   .controlSteps, .controlSteps .twoCols { grid-template-columns: minmax(0, 1fr); }
   .controlStep { padding: 12px; }
 }
+
+.reportWorkspace {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.reportWorkspace > section {
+  padding: 1rem;
+  border: 1px solid #d2e0eb;
+  border-radius: .75rem;
+}
+.reportWorkspace h3 {
+  margin-block: 0 .65rem;
+}
+.reportActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .5rem;
+}
+.reportActions button[aria-pressed="true"] {
+  background: #e6f1ff;
+  border-color: #1464b6;
+  color: #123e6d;
+}

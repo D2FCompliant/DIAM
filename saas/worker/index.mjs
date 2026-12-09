@@ -22,13 +22,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.5",
-  release: "Éditions officielles et synthèse du rapport PA",
+  version: "1.17.6",
+  release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Éditions AFNOR et DGFiP proposées automatiquement et synthèse PA resserrée"
+  lastChange: "Présentation des travaux et vérifications des cycles de vie dans le rapport PA"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -2684,7 +2684,16 @@ async function handleApi(request, env) {
   if (path === "/api/reports" && request.method === "GET") {
     const missionId = url.searchParams.get("mission_id");
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
-    const reports = await db.select("diam_reports", `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&order=generated_at.desc&limit=1`);
+    const reportId = url.searchParams.get("report_id");
+    if (reportId && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reportId)) {
+      return json({error:"Identifiant de rapport invalide."},400);
+    }
+    const scope = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}`;
+    if (url.searchParams.get("versions") === "1") {
+      return json(await selectAll(db, "diam_reports", `${scope}&select=id,report_number,generated_at&order=generated_at.desc,id.desc`));
+    }
+    const reports = await db.select("diam_reports", `${scope}${reportId ? `&id=eq.${reportId}` : ""}&order=generated_at.desc,id.desc&limit=1`);
+    if (reportId && !reports.length) return json({error:"Version introuvable dans cette mission."},404);
     const report = reports[0];
     return json(report ? { ...report.payload, report: { id: report.id, report_number: report.report_number, generated_at: report.generated_at, generated_by: report.generated_by } } : null);
   }

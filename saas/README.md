@@ -175,6 +175,19 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.6 — Revue, historique et rapport PA (2026-12-09)
+
+Le modèle PA 1.6.0 distingue le travail de préparation, les résultats
+opérationnels et les vérifications restantes. Les diagnostics détaillés
+restent dans le dossier technique. Le rapport PA identifie sa version de
+travail et l’attente de validation et de signature électronique. L’écran
+donne accès au plan, aux contrôles, aux documents de la version consultée et à
+l’historique des rapports de la mission. Le PDF signé et la preuve de validation
+peuvent être rattachés au contrôle de signature existant après signature externe.
+Cette interface guide le parcours de revue. Elle ne met pas en œuvre la
+décision de certification ni la validation cryptographique.
+Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.5 — Éditions officielles et synthèse du rapport PA (2026-12-09)
 
 Le catalogue PA affiche les éditions AFNOR et DGFiP avec leurs sources.
