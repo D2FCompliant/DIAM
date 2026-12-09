@@ -175,6 +175,13 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.3 — Avancement des travaux dans le rapport PA (2026-12-09)
+
+Le modèle PA 1.3.0 distingue l’analyse documentée, les éléments justificatifs
+à compléter et les contrôles non évalués, dans la synthèse et dans les tableaux.
+Les résultats retenus et les rapports existants sont conservés. Suivi
+D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.2 — Accès à la fiche et au rapport (2026-12-09)
 
 L’ouverture d’une mission existante réactive les actions de la fiche et du

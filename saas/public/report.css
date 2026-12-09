@@ -64,3 +64,18 @@
   .d2fReport .findingTable tr,.d2fReport .technicalControl tr,.d2fReport .technicalReview tr { break-inside:auto; }
   .d2fReport .technicalControl,.d2fReport .technicalReview { break-inside:auto; }
 }
+
+.d2fReport.paProgressReport .reportCover h1,
+.d2fReport.paProgressReport .reportCover .reportBrand,
+.d2fReport.paProgressReport .reportCover .reportSubtitle { text-align:center; }
+.d2fReport.paProgressReport .reportCover h1 { border-bottom:1px solid #18324a; padding-bottom:12px; }
+.d2fReport.paProgressReport .reportCover td:first-child { width:30%; background:#e9eff6; }
+.d2fReport.paProgressReport .summaryGrid { grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); }
+.d2fReport.paProgressReport .reportSection { scroll-margin-top:18px; }
+@media print {
+  .d2fReport.paProgressReport .reportContents,
+  .d2fReport.paProgressReport .reportAnnex { break-before:page; }
+  .d2fReport.paProgressReport .reportContents { break-after:page; }
+  .d2fReport.paProgressReport .reportSection tr { break-inside:auto; }
+  .d2fReport.paProgressReport { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+}
