@@ -17,3 +17,10 @@ test('reopening custom controls preserves complete source requirements rather th
 
 test('startup skips a technical mission even when only its title identifies it as a test',async()=>{const h=harness();h.state.missionId=null;h.setApi(async()=>[{id:'test',number:'T',client_name:'Existing customer',title:'[TEST TECHNIQUE DIAM] Navigation'},{id:'real',number:'R',client_name:'PEEK',title:'Audit NF525',referential_version:'Audit personnalisé NF525'}]);await h.loadMissions();assert.equal(h.state.missionId,'real');});
 test('startup retains the explicitly selected authorized mission',async()=>{const h=harness();h.state.missionId='second';h.setApi(async()=>h.state.missions);await h.loadMissions();assert.equal(h.state.missionId,'second');});
+
+test('opening an authorized mission restores saving and report access after a draft', async () => {
+  const h = harness();
+  for (const id of ['updateMissionProfile', 'topReport', 'generateReport']) h.field(id).disabled = true;
+  await h.openMission('first');
+  for (const id of ['updateMissionProfile', 'topReport', 'generateReport']) assert.equal(h.field(id).disabled, false, id);
+});

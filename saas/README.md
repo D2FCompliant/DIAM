@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.2 — Accès à la fiche et au rapport (2026-12-09)
+
+L’ouverture d’une mission existante réactive les actions de la fiche et du
+rapport après la création d’un brouillon. La mission active donne accès à sa
+fiche et à la lettre de mission. L’onglet Rapport charge le dernier rapport
+enregistré. Le modèle PA 1.2.0 ajoute un sommaire, le responsable de l’audit
+et l’annexe des constats, réponses et contre-audits. Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.1 — Enregistrement des travaux Cyber (2026-12-09)
 
 La fiche du domaine s’ouvre avant le tableau récapitulatif. **Enregistrer les

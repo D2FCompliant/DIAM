@@ -131,7 +131,7 @@ test("top cockpit actions are wired to real handlers", async () => {
   const app = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../public/app.js", import.meta.url), "utf8"));
   assert.match(app, /\$\("topNewMission"\)\.onclick = \(\) => prepareNewMission\(\{ blank: true \}\)/);
   assert.match(app, /\$\("openGuide"\)\.onclick = \(\) => openConduct\(\)/);
-  assert.match(app, /\$\("topReport"\)\.onclick = \(\) => showTab\("report"\)/);
+  assert.match(app, /\$\("topReport"\)\.onclick = \(\) => run\(openMissionReport, "reportStatus"\)/);
   assert.match(app, /\$\("generateReport"\)\.onclick = \(\) => run\(generateReport, "reportStatus"\)/);
   assert.match(app, /\$\("adminAddMissionDocs"\)\.onclick = \(\) => run\(prepareMissionDocuments, "adminStatus"\)/);
   assert.match(app, /\$\("showAuditReport"\)\.onclick=\(\)=>showReportArtifact\('audit'\)/);
@@ -152,9 +152,9 @@ test("production cockpit keeps global chrome fixed and scrolls inside work windo
     fs.readFile(new URL("../package.json", import.meta.url), "utf8")
   ]);
   const pkg = JSON.parse(pkgRaw);
-  assert.equal(pkg.version, "1.17.1");
-  assert.match(app, /version: "1\.17\.1"/);
-  assert.match(worker, /version: "1\.17\.1"/);
+  assert.equal(pkg.version, "1.17.2");
+  assert.match(app, /version: "1\.17\.2"/);
+  assert.match(worker, /version: "1\.17\.2"/);
   assert.match(app, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   assert.match(worker, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   const nav = html.match(/<nav class="tabs auditNavigation"[\s\S]*?<\/nav>/)[0];
@@ -233,7 +233,7 @@ test("worker exposes a public D2F marketplace manifest without secrets", async (
   assert.match(readme, /Publication marketplace D2F Compliant/);
   assert.match(readme, /\.well-known\/d2f-marketplace-app\.json/);
   assert.equal(manifest.id, "d2f-diam-saas");
-  assert.equal(manifest.version, "1.17.1");
+  assert.equal(manifest.version, "1.17.2");
   assert.equal(manifest.security.secretsExposed, false);
   assert.equal(manifest.security.missionScopedAuditorAccess, true);
   assert.match(manifest.endpoints.apiManifest, /\/api\/marketplace\/app$/);

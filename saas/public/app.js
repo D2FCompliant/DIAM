@@ -82,10 +82,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.1",
-  release: "Enregistrement des travaux Cyber",
+  version: "1.17.2",
+  release: "Accès à la fiche et au rapport",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.1",
+  buildCommit: "local-v1.17.2",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -272,7 +272,9 @@ function bindEvents() {
   $("createMission").onclick = () => run(createMission, "createStatus");
   $("topNewMission").onclick = () => prepareNewMission({ blank: true });
   $("topDgfipFile").onclick = () => run(prepareDgfipAnalysis, "createStatus");
-  $("topReport").onclick = () => showTab("report");
+  $("topReport").onclick = () => run(openMissionReport, "reportStatus");
+  $("editMissionContext").onclick = () => showTab("mission_form");
+  $("missionPlanning").onclick = () => $("openAuditPlanning").click();
   $("openGuide").onclick = () => openConduct();
   $("updateMissionProfile").onclick = () => run(updateMissionProfile, "createStatus");
   $("prepareDgfipAnalysis").onclick = () => run(prepareDgfipAnalysis, "createStatus");
@@ -335,12 +337,7 @@ function bindEvents() {
     act: controlAction, reportError: message => setStatus(message, "error")
   });
   normativeWorkspace=bindNormativeRubrics({api,missionId:()=>state.missionId});
-  $("loadLastReport").onclick = () => run(async () => {
-    requireMission();
-    const out = await api(`/api/reports?mission_id=${encodeURIComponent(state.missionId)}`);
-    if (!out) throw new Error("Aucun rapport enregistré pour cette mission.");
-    lastReport = out; showReportArtifact(lastReportKind);
-  }, "reportStatus");
+  $("loadLastReport").onclick = () => run(loadLastReport, "reportStatus");
   const downloadArtifact=kind=>run(async () => {
     if (!lastReport || lastReport.mission?.id !== state.missionId) throw new Error("Génère ou relis le rapport de la mission active.");
     if (!lastReport.template) throw new Error("Ce rapport historique utilise l’ancien modèle. Génère une nouvelle version pour utiliser le modèle D2F.");
@@ -980,11 +977,13 @@ function renderClientFacts() {
   if (!mission) {
     $("activeMissionLabel").textContent = "Aucune mission ouverte";
     $("changeActiveMission").textContent = "Choisir un audit";
+    $("editMissionContext").hidden = true;
     box.innerHTML = `<p class="muted">Ouvre une mission pour afficher la fiche client, le statut du dossier DGFiP et le périmètre déclaré.</p>`;
     return;
   }
   $("activeMissionLabel").textContent = `${mission.number} · ${mission.client_name || mission.title}`;
   $("changeActiveMission").innerHTML = 'Changer d’audit <span aria-hidden="true">↗</span>';
+  $("editMissionContext").hidden = false;
   const scope = mission.client_scope || {};
   const identifier = countryIdentifier(mission, scope);
   const program = auditProgramFromMission(mission);
@@ -1026,6 +1025,7 @@ async function openMission(id) {
   state.missionId = id;
   try{localStorage.setItem('diam.mission.'+state.actor,id);}catch{}
   $("missionSelect").value = id;
+  setMissionDependentEnabled(true);
   state.selected = null;
   state.documentId = null;
   state.suggestionId = null;
@@ -1095,7 +1095,7 @@ async function updateMissionProfile() {
   });
   state.missionId = out.mission.id;
   await loadMissions();
-  setStatus("Fiche mission active mise à jour : client, langue, programme d’audit et périmètre sont enregistrés.", "success", "createStatus");
+  setStatus("Fiche mission enregistrée. La période et les coordonnées seront reprises lors de la prochaine génération du rapport.", "success", "createStatus");
   showTab("mission_form", { preserveScroll: true });
 }
 
@@ -1699,6 +1699,28 @@ async function submitClientReply() {
   await Promise.all([loadChain(), loadClientFindings()]);
 }
 
+async function openMissionReport() {
+  if (showTab("report") === false || state.demo || lastReport) return;
+  await loadLastReport();
+}
+
+async function loadLastReport() {
+  requireMission();
+  const id = state.missionId;
+  const epoch = missionEpoch;
+  const navigation = navigationEpoch;
+  setStatus("Chargement du dernier rapport enregistré…", "info", "reportStatus");
+  const out = await api(`/api/reports?mission_id=${encodeURIComponent(id)}`);
+  if (epoch !== missionEpoch || navigation !== navigationEpoch) return;
+  if (!out) {
+    setStatus("Aucun rapport enregistré pour cette mission. Génère une première version.", "info", "reportStatus");
+    return;
+  }
+  lastReport = out;
+  showReportArtifact(lastReportKind);
+  setStatus(`Rapport ${out.report.report_number} chargé.`, "success", "reportStatus");
+}
+
 async function generateReport() {
   requireMission();
   if (state.demo) {
@@ -1710,16 +1732,22 @@ async function generateReport() {
     showTab("report");
     return;
   }
+  const id = state.missionId;
+  const epoch = missionEpoch;
+  const navigation = navigationEpoch;
+  setStatus("Génération d’une nouvelle version…", "info", "reportStatus");
   const out = await api("/api/reports", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mission_id: state.missionId })
+    body: JSON.stringify({ mission_id: id })
   });
+  if (epoch !== missionEpoch || navigation !== navigationEpoch) return;
   lastReport = out;
   $("reportCard").hidden = false;
   lastReportKind='audit';
   $("report").innerHTML = reportHtml(out,'audit');
   showTab("report");
+  setStatus(`Rapport ${out.report.report_number} enregistré.`, "success", "reportStatus");
 }
 
 function showReportArtifact(kind='audit'){

@@ -14,7 +14,7 @@
         <img class="diamProductIcon" src="./images/diam-icon.png" width="60" height="60" alt="DIAM" />
         <div><p class="companySignature">D2F COMPLIANT DOO</p><h1>DIAM</h1><p class="productPurpose">Conduite d’audit · Preuves · Rapports</p></div>
       </div>
-      <div class="missionContext" id="missionContext"><span>Mission active</span><strong id="activeMissionLabel">Aucune mission ouverte</strong><button id="changeActiveMission" class="contextLink" type="button">Choisir un audit <span aria-hidden="true">↗</span></button></div>
+      <div class="missionContext" id="missionContext"><span>Mission active</span><strong id="activeMissionLabel">Aucune mission ouverte</strong><button id="changeActiveMission" class="contextLink" type="button">Choisir un audit <span aria-hidden="true">↗</span></button> <button id="editMissionContext" class="contextLink" type="button" hidden>Fiche mission</button></div>
       <div class="sessionActions">
         <details class="technicalInfo"><summary>À propos</summary><div class="technicalPopover"><div class="modePill" id="runtimeMode">Connexion API…</div><div class="baseline" id="baseline">Chargement du référentiel...</div><div class="versionStack" id="versionStack">Version DIAM : chargement...</div></div></details>
         <button id="logoutButton" class="ghostButton" type="button" hidden>Se déconnecter</button>
@@ -160,6 +160,7 @@
           </div>
           <p class="status" id="d2fSyncStatus"></p>
         </div>
+        <p>Pour renseigner le responsable de l’audit, ouvre <button class="secondary" id="missionPlanning" type="button">Lettre et plan d’audit</button>.</p>
         <p class="status" id="createStatus"></p>
       </section>
 
@@ -593,9 +594,12 @@
       </section>
       <section class="card wide" id="reportCard" data-panel="report" hidden>
         <h2>Rapport et dossier technique</h2>
-        <button id="generateReport" type="button">Générer le rapport d’audit</button>
+        <div class="reportTools">
+          <button id="generateReport" type="button">Générer le rapport d’audit</button>
+          <button id="loadLastReport" class="secondary" type="button">Relire le dernier rapport enregistré</button>
+        </div>
         <p class="status" id="reportStatus" role="status"></p>
-        <div class="reportTools"><button id="openLifecycleReport">Préparer les cycles de vie</button><button id="loadLastReport">Relire le dernier rapport enregistré</button><button id="showAuditReport">Voir le rapport d’audit</button><button id="showTechnicalDossier">Voir le dossier technique</button></div>
+        <div class="reportTools"><button id="openLifecycleReport">Préparer les cycles de vie</button><button id="showAuditReport">Voir le rapport d’audit</button><button id="showTechnicalDossier">Voir le dossier technique</button></div>
         <div class="reportTools"><button id="printReport" type="button">Exporter le rapport en PDF</button><button id="printTechnical" type="button">Exporter le dossier technique en PDF</button><button id="downloadReport">Télécharger le rapport HTML</button><button id="downloadTechnical">Télécharger le dossier technique HTML</button></div>
         <div id="report"></div>
       </section>
