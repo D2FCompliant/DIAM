@@ -1,3 +1,5 @@
+import {editionLanguage, recordReportDocument, reportDocuments, selectEditionReport, translateEditionBatch, validateReportDocument} from "./report-edition-store.mjs";
+import {CLIENT_EDITIONS} from "../public/report-client-edition.mjs";
 import {PA_REFERENCE_EDITIONS} from '../public/pa-reference-editions.mjs';
 import {AUDIT_REPORT_TEMPLATE, TECHNICAL_DOSSIER_TEMPLATE} from '../public/audit-report.mjs';
 import {canonical} from '../public/audit-preparation.mjs';
@@ -22,13 +24,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.6",
-  release: "Bilan des travaux sur les cycles de vie",
+  version: "1.18.0",
+  release: "Dépôt des rapports signés et édition client PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Présentation des travaux et vérifications des cycles de vie dans le rapport PA"
+  lastChange: "Les documents sont rattachés à une version du rapport et l’édition client est traduite avec ses annexes"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -2216,6 +2218,21 @@ async function handleApi(request, env) {
       const finding = await missionIdFromFinding(db, tenant.id, findingId, currentUser);
       if (await missionIdFromQuestion(db, tenant.id, finding.question_id, currentUser) !== missionId) return json({ error: "Constat extérieur à la mission." }, 400);
     }
+    const reportId = form.get("report_id");
+    const reportKind = form.get("report_document_kind");
+    if (reportId || reportKind) {
+      if (!questionId || findingId) return json({error:"Le contrôle de signature est requis pour déposer ce document."},400);
+      const report = await selectEditionReport(db, tenant.id, missionId, reportId);
+      if (!await validateReportDocument({db, tenantId:tenant.id, missionId, reportId, questionId, kind:reportKind, report})) {
+        return json({error:"Version du rapport ou type de document incompatible avec ce contrôle."},400);
+      }
+      if (typeof file.slice !== "function" || await file.slice(0,5).text() !== "%PDF-") {
+        return json({error:"Sélectionne un fichier PDF valide."},400);
+      }
+    }
+    const linkReport = evidence => reportId
+      ? recordReportDocument({db, tenantId:tenant.id, missionId, reportId, kind:reportKind, who, evidence})
+      : undefined;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const sourceDocumentId=form.get("source_document_id");
@@ -2234,7 +2251,7 @@ async function handleApi(request, env) {
         await recordDocumentEvidence(db, tenant.id, missionId, who, sourceDocument, prior);
       }
       if (findingId) await db.upsert("diam_finding_evidences", {finding_id: findingId, evidence_id: prior.id}, "finding_id,evidence_id");
-      return json({...prior, duplicate: true});
+      return json({...prior, duplicate: true, report_document:await linkReport(prior)});
     }
     const storagePath = `${tenant.id}/${missionId}/${storageObjectName(file.name)}`;
     await db.upload(storagePath, bytes, file.type || "application/octet-stream");
@@ -2262,7 +2279,7 @@ async function handleApi(request, env) {
       sha256: hash,
       bytes
     });
-    return json({ ...evidence, archive }, 201);
+    return json({ ...evidence, archive, report_document:await linkReport(evidence) }, 201);
   }
 
   const preparationResponse = await auditPreparationStore({request,url,path,db,tenant,currentUser,who,ensureMissionAccess,ensureClientMissionAccess,requireAdminUser,json});
@@ -2681,6 +2698,22 @@ async function handleApi(request, env) {
     }, 201);
   }
 
+  if (path === "/api/reports/client-edition" && request.method === "POST") {
+    const {mission_id: missionId, report_id: reportId, segments} = await readBody(request);
+    await ensureMissionAccess(db, tenant.id, missionId, currentUser);
+    const report = await selectEditionReport(db, tenant.id, missionId, reportId);
+    if (!report || report.payload?.template?.id !== REPORT_TEMPLATE.id) return json({error:"Version du rapport PA introuvable."},404);
+    const language = editionLanguage(report);
+    if (!CLIENT_EDITIONS[language]) return json({error:"Aucune traduction nécessaire ou langue indisponible."},400);
+    if (!Array.isArray(segments) || !segments.length || segments.length > 100 ||
+        segments.some(text=>typeof text !== "string" || !text.trim()) ||
+        segments.reduce((size,text)=>size+text.length,0)>12000) return json({error:"Lot de traduction invalide."},400);
+    if (!env.OPENAI_API_KEY) return json({error:"Le service de traduction OpenAI n’est pas configuré dans DIAM."},503);
+    const translated = await translateEditionBatch({env,language,segments});
+    if (translated.error) return json({error:openAiFriendlyError(translated.error).replace("Analyse IA","Traduction")},502);
+    return json(translated);
+  }
+
   if (path === "/api/reports" && request.method === "GET") {
     const missionId = url.searchParams.get("mission_id");
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
@@ -2695,7 +2728,11 @@ async function handleApi(request, env) {
     const reports = await db.select("diam_reports", `${scope}${reportId ? `&id=eq.${reportId}` : ""}&order=generated_at.desc,id.desc&limit=1`);
     if (reportId && !reports.length) return json({error:"Version introuvable dans cette mission."},404);
     const report = reports[0];
-    return json(report ? { ...report.payload, report: { id: report.id, report_number: report.report_number, generated_at: report.generated_at, generated_by: report.generated_by } } : null);
+    return json(report ? {
+      ...report.payload,
+      report_documents: await reportDocuments(db, tenant.id, missionId, report.id),
+      report: { id: report.id, report_number: report.report_number, generated_at: report.generated_at, generated_by: report.generated_by }
+    } : null);
   }
 
   if (path === "/api/reports" && request.method === "POST") {
