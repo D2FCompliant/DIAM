@@ -38,3 +38,42 @@ test('upload attaches multiple proofs to a control without creating a finding an
   await assert.rejects(() => h.uploadEvidence(), /1\/2.*b.txt.*preuve rejetée/);
   assert.deepEqual(attempts, ['a.txt', 'b.txt']);
 });
+
+test('a saved qualification survives updating the treatment and reopening the control', async () => {
+  const h = fixture();
+  h.$('findingSummary').value = 'Écart de test';
+  await h.saveFinding();
+  const finding = h.rows[0];
+  h.setApi(async (path, options) => {
+    if (options?.method === 'PATCH') {
+      assert.equal(path, '/api/findings/finding-1/status');
+      const body = JSON.parse(options.body);
+      finding.statut_constat = body.status;
+      finding.qualification_retenue = body.retained_qualification;
+      return {};
+    }
+    return {chain: structuredClone(h.rows), result: {opinion: 'AUDIT INCOMPLET', reason: 'Fixture'}};
+  });
+  h.$('findingStatus').value = 'IN_REVIEW';
+  h.$('retainedQualification').value = 'LOW';
+  await h.updateFindingStatus();
+  assert.equal(h.controlDirty(), false);
+  h.selectQuestion(1);
+  h.selectQuestion(0);
+  assert.equal(h.$('retainedQualification').value, 'LOW');
+});
+
+test('a reporting limitation cannot replace the auditor decision when saving the control', async () => {
+  const h = fixture();
+  const limitation = 'Aucune pièce probante avec empreinte rattachée.';
+  Object.assign(h.state.chain[1], {
+    reponse_statut: 'NOT_STARTED',
+    recorded_reponse_statut: 'COMPLIANT',
+    report_limitation: limitation
+  });
+  h.selectQuestion(1);
+  assert.equal(h.$('answerStatus').value, 'COMPLIANT');
+  assert.equal(h.$('controlDecisionLimitation').textContent, limitation);
+  await h.saveAnswer();
+  assert.equal(h.posts.at(-1).body.compliance_status, 'COMPLIANT');
+});

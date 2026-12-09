@@ -5,6 +5,7 @@ import {storageObjectName} from './storage-key.mjs';
 import {auditPreparationStore} from './audit-preparation-store.mjs';
 import {referenceLibrary} from './reference-library.mjs';
 import {dossierJobs} from './dossier-jobs.mjs';
+import {loadAuditorDecisions} from './dossier-review.mjs';
 import {reconcileMatrixFindings} from './matrix-findings.mjs';
 import {CYBER_FILE,blankCyber,normalizeCyber,assessCyber} from '../public/cyber.mjs';
 const cyberConfig={file:CYBER_FILE,blank:blankCyber,normalize:normalizeCyber,assess:assessCyber};
@@ -20,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.16.1",
-  release: "Citations précises des preuves",
+  version: "1.16.2",
+  release: "Qualification et décisions d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
-  releasedAt: "2026-12-04",
+  releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Sélection des passages liés à l’écart et repères de citation exacts"
+  lastChange: "Préservation des qualifications et comparaison des propositions IA avec les décisions enregistrées"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -705,6 +706,14 @@ function supabase(env) {
       if (!r.ok) throw new Error(await r.text());
       return (await r.json())[0];
     },
+    async insertIfAbsent(table, payload, onConflict) {
+      const h = { ...headers, prefer: "resolution=ignore-duplicates,return=representation" };
+      const r = await fetch(`${base}/rest/v1/${table}?on_conflict=${onConflict}`, {
+        method: "POST", headers: h, body: JSON.stringify(payload)
+      });
+      if (!r.ok) throw new Error(await r.text());
+      return (await r.json())[0];
+    },
     async rpc(name, payload) {
       const r = await fetch(`${base}/rest/v1/rpc/${name}`, { method: "POST", headers, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error(await r.text());
@@ -1376,6 +1385,7 @@ async function analyzeWithAI(env, file, controls, context = {}) {
     "Si le document est une note D2F, réunion DGFiP/AIFE ou demande récente hors référentiel officiel publié, traite-la comme contexte d'audit D2F Compliant : mets en évidence les impacts, demandes complémentaires et preuves nouvelles à collecter, sans la confondre avec une norme officielle.",
     "Règle fondamentale : l'absence de preuve dans un document déposé n'est pas une non-conformité. Utilise assessment_type=INSUFFICIENT_EVIDENCE si la preuve est insuffisante, MORE_INFO_REQUIRED si une clarification est nécessaire, POTENTIAL_GAP seulement si un écart factuel est étayé.",
     "Pour chaque proposition, fournis la source normative exacte dans requirement_source, un extrait bref ou résumé du critère dans requirement_excerpt, et la preuve/document/page/section/paragraphe analysé dans evidence_locator.",
+    "Compare tes observations aux décisions déjà enregistrées dans auditor_decisions. Signale toute divergence factuelle en citant le critère et la pièce. Présente la qualification comme une proposition et ne déduis pas les motifs de la décision manuelle.",
     `Contexte mission/client: ${JSON.stringify(context)}`,
     `Contrôles disponibles: ${JSON.stringify(controls.map(({ reference, title, requirement, base_qualification, expected_evidence }) => ({ reference, title, requirement, base_qualification, expected_evidence })))}`
   ].join("\n\n");
@@ -1891,16 +1901,28 @@ async function handleApi(request, env) {
     await missionIdFromQuestion(db, tenant.id, b.question_id, currentUser);
     const q = (await db.select("diam_questions", `?id=eq.${b.question_id}&tenant_id=eq.${tenant.id}`))[0];
     const previous = (await db.select("diam_findings", `?tenant_id=eq.${tenant.id}&question_id=eq.${b.question_id}`))[0];
+    if (previous) {
+      const finding = await db.patch("diam_findings", `?id=eq.${previous.id}&tenant_id=eq.${tenant.id}`, {
+        summary: b.summary || "Constat à compléter",
+        recommendation: b.recommendation || "",
+        ...(b.status ? {status: b.status} : {}),
+        ...(b.retained_qualification ? {retained_qualification: b.retained_qualification} : {}),
+        updated_at: new Date().toISOString()
+      });
+      if (!finding) return json({error: "Constat introuvable."}, 404);
+      return json(finding, 201);
+    }
     const finding = await db.upsert("diam_findings", {
       tenant_id: tenant.id,
       question_id: b.question_id,
-      number: previous?.number || `CST-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      number: `CST-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       summary: b.summary || "Constat à compléter",
       base_qualification: q.base_qualification,
       retained_qualification: b.retained_qualification || q.base_qualification,
       recommendation: b.recommendation || "",
-      status: b.status || previous?.status || "OPEN",
-      created_by: previous?.created_by || who
+      status: b.status || "OPEN",
+      created_by: who,
+      updated_at: new Date().toISOString()
     }, "question_id");
     return json(finding, 201);
   }
@@ -2140,6 +2162,7 @@ async function handleApi(request, env) {
       const controls = await db.select("diam_questions", `?tenant_id=eq.${tenant.id}&mission_id=eq.${analysisMissionId}&order=reference.asc`);
       const mission = (await db.select("diam_missions", `?id=eq.${analysisMissionId}&tenant_id=eq.${tenant.id}`))[0] || {};
       const client = mission.client_id ? (await db.select("diam_clients", `?id=eq.${mission.client_id}&tenant_id=eq.${tenant.id}`))[0] || {} : {};
+      const decisions = await loadAuditorDecisions(db, tenant.id, controls.map(q => q.id));
       const analysis = await analyzeWithAI(env, file, controls, {
         mission: {
           number: mission.number,
@@ -2165,7 +2188,10 @@ async function handleApi(request, env) {
           name: document.original_name,
           type: document.document_type,
           sha256: document.sha256
-        }
+        },
+        auditor_decisions: controls.flatMap(q => decisions.has(q.id)
+          ? [{reference: q.reference, ...decisions.get(q.id)}]
+          : [])
       });
       const saved = [];
       for (const s of analysis.suggestions || []) {
@@ -2224,10 +2250,16 @@ async function handleApi(request, env) {
     const suggestion = (await db.select("diam_ai_gap_suggestions", `?id=eq.${id}&tenant_id=eq.${tenant.id}`))[0];
     if (!suggestion || !suggestion.question_id) return json({ error: "Suggestion non rattachée à une question." }, 400);
     await ensureMissionAccess(db, tenant.id, suggestion.mission_id, currentUser);
-    const q = (await db.select("diam_questions", `?id=eq.${suggestion.question_id}&tenant_id=eq.${tenant.id}`))[0];
-    const finding = await db.upsert("diam_findings", {
+    const q = (await db.select("diam_questions", `?id=eq.${suggestion.question_id}&tenant_id=eq.${tenant.id}&mission_id=eq.${suggestion.mission_id}`))[0];
+    if (!q) return json({ error: "Contrôle introuvable dans cette mission." }, 404);
+    const existingFinding = () => json({
+      error: "Un constat existe déjà pour ce contrôle. Compare la proposition au constat et enregistre les changements depuis le contrôle."
+    }, 409);
+    const [existing] = await db.select("diam_findings", `?tenant_id=eq.${tenant.id}&question_id=eq.${q.id}&select=id&limit=1`);
+    if (existing) return existingFinding();
+    const finding = await db.insertIfAbsent("diam_findings", {
       tenant_id: tenant.id,
-      question_id: suggestion.question_id,
+      question_id: q.id,
       number: `CST-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       summary: suggestion.potential_gap,
       base_qualification: q.base_qualification,
@@ -2236,6 +2268,7 @@ async function handleApi(request, env) {
       status: "OPEN",
       created_by: who
     }, "question_id");
+    if (!finding) return existingFinding();
     const decision = {
       action: "ACCEPTED",
       by: who,

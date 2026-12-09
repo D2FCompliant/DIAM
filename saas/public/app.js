@@ -7,9 +7,16 @@ let controlBusy=false;
 let answerBaseline='',findingBaseline='',treatmentBaseline='';
 const answerFields=['answerStatus','clientAnswer','auditorAnalysis'];
 const findingFields=['findingSummary','retainedQualification','recommendation'];
+const qualificationField = 'retainedQualification';
+const qualificationIndex = findingFields.indexOf(qualificationField);
+function renderQualificationState() {
+  const pending = $('qualificationSaveState');
+  if (pending) pending.hidden = !findingBaseline ||
+    $(qualificationField).value === JSON.parse(findingBaseline)[qualificationIndex];
+}
 const snapshot=ids=>JSON.stringify(ids.map(id=>document.getElementById(id)?.value||''));
 function controlDirty(){return Boolean(state.selected&&answerBaseline&&(snapshot(answerFields)!==answerBaseline||snapshot(findingFields)!==findingBaseline||$('findingStatus').value!==treatmentBaseline||$('evidenceFile').files?.length));}
-function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;return true;}
+function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'recorded_reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='answerStatus'?q.reponse_statut||'NOT_STARTED':id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;renderQualificationState();return true;}
 function renderControlNavigation(){
  const index=state.chain.findIndex(q=>q.question_id===state.selected?.question_id);
  $('controlPosition').textContent=index<0?'Choisir un contrôle':`Contrôle ${index+1} sur ${state.chain.length}`;
@@ -70,10 +77,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.16.1",
-  release: "Citations précises des preuves",
+  version: "1.16.2",
+  release: "Qualification et décisions d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.16.1",
+  buildCommit: "local-v1.16.2",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -280,6 +287,7 @@ function bindEvents() {
   $("reload").onclick = () => run(refreshAll, "createStatus");
   $("deleteMission").onclick = () => run(deleteMission, "createStatus");
   $("saveAnswer").onclick = () => controlAction(saveAnswer);
+  $(qualificationField).addEventListener('change', renderQualificationState);
   $("saveFinding").onclick = () => controlAction(saveFinding);
   $("closeFinding").onclick = () => controlAction(updateFindingStatus);
   $("uploadEvidence").onclick = () => controlAction(uploadEvidence);
@@ -304,7 +312,7 @@ function bindEvents() {
   $("printTechnical").onclick=()=>run(()=>printReportArtifact('technical'),"reportStatus");
   $("changeActiveMission").onclick=()=>run(()=>auditGuide.open(),"guideStatus");
   controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;clearControlGapProposal();},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:async()=>{await loadChain();clearControlGapProposal();}});
-  dossierWorkspace=bindDossier({api,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
+  dossierWorkspace=bindDossier({api,getControl:id=>state.chain.find(q=>q.question_id===id),controlLabel,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
   bindCyber({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
   bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain });
   normativeWorkspace=bindNormativeRubrics({api,missionId:()=>state.missionId});
@@ -1205,7 +1213,8 @@ function selectQuestion(index,afterSave=false) {
     ${escapeHtml(state.selected.applicabilite_raison || "Applicabilité à confirmer par l'auditeur.")}<br>
     <span class="muted">${escapeHtml(state.selected.conduite_audit || (auditProgramFromMission(currentMission()).id==='PA_DGFIP'?auditLanguagePolicy(currentMission()?.client_language || "fr"):'Rapport selon le programme et les modalités de la mission.'))}</span>
   `;
-  $("answerStatus").value = q.reponse_statut || "NOT_STARTED";
+  $("answerStatus").value = q.recorded_reponse_statut || q.reponse_statut || "NOT_STARTED";
+  $("controlDecisionLimitation").textContent = q.report_limitation || "";
   $("clientAnswer").value = q.reponse_client || "";
   $("auditorAnalysis").value = q.analyse_auditeur || "";
   $("findingSummary").value = q.synthese_constat || "";
@@ -1213,6 +1222,7 @@ function selectQuestion(index,afterSave=false) {
   $("recommendation").value = state.selected.recommandation || "";
   $("findingStatus").value = state.selected.statut_constat || "OPEN";
   answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;$('evidenceFile').value='';
+  renderQualificationState();
   renderControlNavigation();renderChain();
   showTab("detail");
   controlDocumentsWorkspace?.open(state.selected).catch(e => setStatus(e.message, "error"));
@@ -1224,6 +1234,7 @@ async function saveAnswer() {
     state.selected.reponse_statut = $("answerStatus").value;
     state.selected.reponse_client = $("clientAnswer").value;
     state.selected.analyse_auditeur = $("auditorAnalysis").value;
+    answerBaseline=snapshot(answerFields);
     setStatus("Aperçu local : réponse simulée à l’écran. Non enregistrée en base.", "success");
     renderChain();
     return;
@@ -1255,48 +1266,69 @@ async function saveFinding() {
     state.selected.qualification_retenue = $("retainedQualification").value;
     state.selected.recommandation = $("recommendation").value;
     state.selected.statut_constat = $("findingStatus").value || "OPEN";
+    findingBaseline=snapshot(findingFields);
+    renderQualificationState();
     setStatus("Aperçu local : constat simulé. Non enregistré en base.", "success");
     renderChain();
     return;
   }
   const submittedFinding=snapshot(findingFields);
+  const qualification = $(qualificationField).value;
+  const includeQualification = !state.selected.constat_id ||
+    qualification !== JSON.parse(findingBaseline)[qualificationIndex];
   await api("/api/findings", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       question_id: state.selected.question_id,
       summary: $("findingSummary").value,
-      retained_qualification: $("retainedQualification").value,
+      ...(includeQualification ? {retained_qualification: qualification} : {}),
       recommendation: $("recommendation").value
     })
   });
   findingBaseline=submittedFinding;
-  setStatus("Constat créé/mis à jour. La qualification retenue est tracée.", "success");
+  renderQualificationState();
   await loadChain();
+  if (state.selected?.qualification_retenue) {
+    $(qualificationField).value = state.selected.qualification_retenue;
+    findingBaseline = snapshot(findingFields);
+    renderQualificationState();
+  }
+  setStatus("Constat et qualification enregistrés.", "success");
   showTab("detail", { preserveScroll: true });
 }
 
 async function updateFindingStatus() {
   requireSelection();
+  const status = $("findingStatus").value;
+  const savedFields = JSON.parse(findingBaseline);
+  const qualification = $(qualificationField).value;
+  const qualificationChanged = qualification !== savedFields[qualificationIndex];
   if (state.demo) {
-    state.selected.statut_constat = $("findingStatus").value;
-    state.selected.qualification_retenue = $("retainedQualification").value;
+    state.selected.statut_constat = status;
+    if (qualificationChanged) state.selected.qualification_retenue = qualification;
+  } else {
+    if (!state.selected.constat_id) throw new Error("Crée d'abord le constat.");
+    await api(`/api/findings/${state.selected.constat_id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        status,
+        ...(qualificationChanged ? {retained_qualification: qualification} : {}),
+        closure_comment: "Traitement saisi par l'auditeur"
+      })
+    });
+  }
+  treatmentBaseline = status;
+  savedFields[qualificationIndex] = qualification;
+  findingBaseline = JSON.stringify(savedFields);
+  renderQualificationState();
+  if (state.demo) {
     setStatus("Aperçu local : traitement simulé. Non enregistré en base.", "success");
     renderChain();
     return;
   }
-  if (!state.selected.constat_id) throw new Error("Crée d'abord le constat.");
-  await api(`/api/findings/${state.selected.constat_id}/status`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      status: $("findingStatus").value,
-      retained_qualification: $("retainedQualification").value,
-      closure_comment: "Traitement saisi par l'auditeur"
-    })
-  });
-  treatmentBaseline=$("findingStatus").value;
-  setStatus("Traitement du constat mis à jour.", "success");
+  setStatus(qualificationChanged ? "Traitement et qualification enregistrés." : "Traitement du constat mis à jour.", "success");
   await loadChain();
   showTab("detail", { preserveScroll: true });
 }

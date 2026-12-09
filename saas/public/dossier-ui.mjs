@@ -3,7 +3,7 @@ import {extractDocumentText} from './document-text.mjs';
 const phases={CORE:'Socle du programme',CYBER:'Cybersécurité',LIFECYCLE:'Cycles de vie'},states={REQUESTED:'Envoi en cours',STARTED:'Analyse en cours',COMPLETED:'Préparation disponible',FAILED:'Analyse échouée'};
 const labels={DOCUMENTED:'Déjà documenté',CLARIFY:'Clarifications',REQUEST_EVIDENCE:'Pièces à demander',PLAN_TEST:'Tests à conduire',POTENTIAL_GAP:'Écarts proposés',SCOPE_REVIEW:'Périmètre à valider'};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function bindDossier({api,getReferenceIds=()=>new Set(),getMission,run,showTab,openControl}){
+export function bindDossier({api,getControl=()=>null,controlLabel=value=>value,getReferenceIds=()=>new Set(),getMission,run,showTab,openControl}){
  const el=id=>document.getElementById(id);let selectedMission='',documents=[],jobs=[],job=null,timer=null;
  const mission=()=>{const m=getMission();if(!m)throw new Error('Ouvre d’abord la mission à préparer.');return m;};
  const current=m=>m===getMission();
@@ -22,7 +22,18 @@ export function bindDossier({api,getReferenceIds=()=>new Set(),getMission,run,sh
   if(r){el('dossierFilter').onchange=cards;cards();}
   el('retryDossier').hidden=!['FAILED','COMPLETED'].includes(job.status);el('retryDossier').textContent=job.status==='FAILED'?'Relancer l’analyse échouée':'Créer une nouvelle préparation du même dossier';
  }
- function cards(){const filter=el('dossierFilter').value;el('dossierCards').innerHTML=job.result.items.map((x,i)=>filter&&x.status!==filter?'':`<article class="card" style="margin-top:12px"><h3>${esc(x.id)} — ${esc(x.title)}</h3><strong>${labels[x.status]}</strong>${proposalHtml(x,esc)}<ul>${x.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul><details><summary>Sources client et critères</summary><h4>Documents examinés</h4><ul>${x.sources.map(citation).join('')}</ul><h4>Critères</h4><ul>${x.criteria.map(citation).join('')}</ul></details><p><strong>Pièce à demander :</strong> ${esc(x.evidence_request)}</p><p><strong>Test à conduire :</strong> ${esc(x.test)}</p><p><strong>Interlocuteur :</strong> ${esc(x.interlocutor)}</p>${x.question_id?`<button type="button" data-open-control="${i}">Ouvrir le contrôle ${esc(x.control)}</button>`:''}</article>`).join('');
+ function manualReview(item) {
+  const q = item.question_id && getControl(item.question_id);
+  if (!q) return '';
+  const decision = q.recorded_reponse_statut || q.reponse_statut || 'NOT_STARTED';
+  if (decision === 'NOT_STARTED' && !q.analyse_auditeur && !q.constat_id) return '';
+  return `<details><summary>Analyse et décision enregistrées par l’auditeur</summary>
+    <p>Décision : ${esc(controlLabel(decision))}${q.constat_id ? ` · Qualification : ${esc(controlLabel(q.qualification_retenue))}` : ''}</p>
+    ${q.analyse_auditeur ? `<p>${esc(q.analyse_auditeur)}</p>` : ''}
+    ${q.synthese_constat ? `<p><strong>Constat :</strong> ${esc(q.synthese_constat)}</p>` : ''}
+  </details>`;
+ }
+ function cards(){const filter=el('dossierFilter').value;el('dossierCards').innerHTML=job.result.items.map((x,i)=>filter&&x.status!==filter?'':`<article class="card" style="margin-top:12px"><h3>${esc(x.id)} — ${esc(x.title)}</h3><strong>${labels[x.status]}</strong>${proposalHtml(x,esc)}${manualReview(x)}<ul>${x.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul><details><summary>Sources client et critères</summary><h4>Documents examinés</h4><ul>${x.sources.map(citation).join('')}</ul><h4>Critères</h4><ul>${x.criteria.map(citation).join('')}</ul></details><p><strong>Pièce à demander :</strong> ${esc(x.evidence_request)}</p><p><strong>Test à conduire :</strong> ${esc(x.test)}</p><p><strong>Interlocuteur :</strong> ${esc(x.interlocutor)}</p>${x.question_id?`<button type="button" data-open-control="${i}">Ouvrir le contrôle ${esc(x.control)}</button>`:''}</article>`).join('');
   el('dossierCards').querySelectorAll('[data-open-control]').forEach(b=>b.onclick=()=>{if(selectedMission!==getMission())return;openControl(job.result.items[Number(b.dataset.openControl)],job);});
  }
  async function start(retry=false){const m=mission();if(m!==selectedMission)throw new Error('Actualise le dossier après le changement de mission.');

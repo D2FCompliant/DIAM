@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {reviewTargets,validateReview,selectReviewDocuments,fingerprintReview,launchReview,openAIRequest} from '../worker/dossier-review.mjs';
+import {reviewTargets,validateReview,selectReviewDocuments,fingerprintReview,launchReview,openAIRequest,loadAuditorDecisions,reviewPrompt} from '../worker/dossier-review.mjs';
 import {dossierJobs} from '../worker/dossier-jobs.mjs';
 import {sha256} from '../worker/lifecycle-store.mjs';
 import worker from '../worker/index.mjs';
@@ -19,7 +19,7 @@ test('fingerprint changes when period, source content or criteria role changes',
 test('missing API configuration is an error, never a successful fake analysis',async()=>{await assert.rejects(()=>openAIRequest({},'responses'),/clé API absente/);});
 test('source tampering is rejected before upload',async()=>{let called=false;const old=globalThis.fetch;globalThis.fetch=async()=>{called=true;};try{await assert.rejects(()=>launchReview({OPENAI_API_KEY:'fixture'},{downloadFromBucket:async()=>new Uint8Array([0])},{},targets,docs),/Intégrité/);assert.equal(called,false);}finally{globalThis.fetch=old;}});
 test('public preparation and document endpoints require authentication',async()=>{for(const path of ['/api/dossier-reviews',`/api/documents/${mid}/content?mission_id=${mid}`,`/api/evidences/${mid}/content?mission_id=${mid}`]){const r=await worker.fetch(new Request('https://diam.test'+path),{});assert.ok([401,503].includes(r.status));}});
-function harness(referenceStatus='VALIDATED'){const events=[];let access=true,launches=0;const db={select:async(table,q)=>table==='diam_questions'?questions:table==='diam_documents'?docs:q.includes('object_type=eq.REFERENCE_LIBRARY')?[{object_id:'d2',details:{status:referenceStatus,sha256:docs[1].sha256,title:'Référentiel de test',edition:'Édition de test',origin:'Source de test',scope:'Test',program:'PA_DGFIP'}}]:events.filter(e=>!q.includes('object_id=eq.')||q.includes(`object_id=eq.${e.object_id}`)).slice().reverse(),downloadFromBucket:async()=>bytes,insert:async(table,row)=>{assert.equal(table,'diam_audit_events');if(events.some(e=>e.id===row.id&&row.id))throw new Error('duplicate');const e={id:`e${events.length}`,created_at:new Date().toISOString(),...row};events.push(e);return e;}};
+function harness(referenceStatus='VALIDATED'){const events=[];let access=true,launches=0;const db={select:async(table,q)=>table==='diam_questions'?questions:table==='diam_documents'?docs:['diam_answers','diam_findings'].includes(table)?[]:q.includes('object_type=eq.REFERENCE_LIBRARY')?[{object_id:'d2',details:{status:referenceStatus,sha256:docs[1].sha256,title:'Référentiel de test',edition:'Édition de test',origin:'Source de test',scope:'Test',program:'PA_DGFIP'}}]:events.filter(e=>!q.includes('object_id=eq.')||q.includes(`object_id=eq.${e.object_id}`)).slice().reverse(),downloadFromBucket:async()=>bytes,insert:async(table,row)=>{assert.equal(table,'diam_audit_events');if(events.some(e=>e.id===row.id&&row.id))throw new Error('duplicate');const e={id:`e${events.length}`,created_at:new Date().toISOString(),...row};events.push(e);return e;}};
  const env={OPENAI_API_KEY:'fixture'};
  const call=async(method,path,body)=>{const url=new URL('https://diam.test'+path);return dossierJobs({request:new Request(url,{method,...(body?{body:JSON.stringify(body)}:{})}),url,path:url.pathname,db,env,tenant:{id:tenant},currentUser:{},who:'fixture-auditor',ensureMissionAccess:async()=>{if(!access)throw new Error('Denied');return {id:mid};},json:(v,status=200)=>new Response(JSON.stringify(v),{status})});};
  const provider=async(url,options)=>{if(url.includes('/files'))return new Response(JSON.stringify({id:'file-fixture'}));if(options?.method==='POST'){launches++;return new Response(JSON.stringify({id:'response-fixture'}));}return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(raw())}]}]}));};
@@ -137,6 +137,67 @@ test('control proof reuse keeps one stored original, scopes access and preserves
     assignment = false;
     assert.equal((await request(content)).status, 403);
     assert.equal(storageReads, 2);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test('AI preparation includes recorded human decisions and qualifies divergence as a review item', async () => {
+  const decisions = await loadAuditorDecisions({select: async (table, query) => {
+    assert.match(query, /tenant_id=eq.*&question_id=in.\(q\)/);
+    return table === 'diam_answers'
+      ? [{question_id: 'q', compliance_status: 'COMPLIANT', auditor_analysis: 'Confidential free text stays in DIAM'}]
+      : [{question_id: 'q', retained_qualification: 'LOW'}];
+  }}, tenant, ['q']);
+  const contextual = targets.map(t => ({...t, auditor_decision: decisions.get(t.question_id)}));
+  assert.match(reviewPrompt({}, contextual, docs), /auditor_decision.*COMPLIANT/);
+  assert.deepEqual(contextual[0].auditor_decision, {compliance_status: 'COMPLIANT', retained_qualification: 'LOW'});
+  const r = raw();
+  r.items[0].status = 'POTENTIAL_GAP';
+  const out = validateReview(r, contextual, docs);
+  assert.equal(out.items[0].status, 'POTENTIAL_GAP');
+  assert.match(out.items[0].warnings.join(' '), /décision.*auditeur/i);
+  assert.doesNotMatch(JSON.stringify(contextual), /Confidential/);
+});
+
+test('an auditor qualification survives AI promotion and a text-only edit', async () => {
+  const oldFetch = globalThis.fetch;
+  const writes = [];
+  const finding = {id: 'finding', question_id: 'q', retained_qualification: 'LOW', summary: 'Analyse manuelle'};
+  globalThis.fetch = async (url, options = {}) => {
+    const table = new URL(url).pathname.split('/').at(-1);
+    if (['diam_findings', 'diam_ai_gap_suggestions'].includes(table) && ['POST', 'PATCH'].includes(options.method)) {
+      const body = JSON.parse(options.body);
+      writes.push({table, body});
+      if (table === 'diam_findings') Object.assign(finding, body);
+    }
+    return Response.json({
+      diam_tenants: [{id: tenant}],
+      diam_missions: [{id: mid}],
+      diam_questions: [{...questions[0], mission_id: mid, base_qualification: 'HIGH'}],
+      diam_ai_gap_suggestions: [{id: 'suggestion', mission_id: mid, question_id: 'q',
+        suggested_qualification: 'HIGH', potential_gap: 'Projet IA', status: 'PROPOSED'}],
+      diam_findings: [finding]
+    }[table] || []);
+  };
+  try {
+    const env = {DIAM_AUTH_DISABLED: 'true', SUPABASE_URL: 'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture'};
+    const resp = await worker.fetch(new Request('http://localhost/api/ai-suggestions/suggestion/promote', {method: 'POST', body: '{}'}), env);
+    assert.equal(resp.status, 409, await resp.clone().text());
+    assert.deepEqual(writes, []);
+
+    const save = body => worker.fetch(new Request('http://localhost/api/findings', {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({question_id: 'q', ...body})
+    }), env);
+    const edited = await save({summary: 'Observation revue'});
+    assert.equal(edited.status, 201);
+    assert.equal((await edited.json()).retained_qualification, 'LOW');
+    assert.equal(writes.at(-1).body.retained_qualification, undefined);
+    const qualified = await save({summary: 'Observation revue', retained_qualification: 'MEDIUM'});
+    assert.equal((await qualified.json()).retained_qualification, 'MEDIUM');
+    assert.equal(finding.id, 'finding');
   } finally {
     globalThis.fetch = oldFetch;
   }

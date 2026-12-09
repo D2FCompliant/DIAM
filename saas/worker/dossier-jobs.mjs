@@ -1,5 +1,5 @@
 import {DOCUMENTARY_VERSION,validateExtractions,documentaryReview} from '../public/documentary-review.mjs';
-import {reviewTargets,selectReviewDocuments,fingerprintReview,launchReview,openAIRequest,cleanupReviewFiles,validateReview} from './dossier-review.mjs';
+import {loadAuditorDecisions,reviewDocumentIdentity,reviewTargets,selectReviewDocuments,fingerprintReview,launchReview,openAIRequest,cleanupReviewFiles,validateReview} from './dossier-review.mjs';
 import {sha256} from './lifecycle-store.mjs';
 const uuid = h => `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
 export async function dossierJobs({request,url,path,db,env,tenant,currentUser,who,ensureMissionAccess,json}) {
@@ -33,11 +33,18 @@ export async function dossierJobs({request,url,path,db,env,tenant,currentUser,wh
   }
   let indexes,indexHash;
   if(local){try{indexes=validateExtractions(body.extractions,docs);indexHash=await sha256(new TextEncoder().encode(JSON.stringify(indexes)));}catch(e){return json({error:e.message},400);}}
+  if (!local) {
+   const decisions = await loadAuditorDecisions(db, tenant.id, targets.map(t => t.question_id));
+   targets = targets.map(t => decisions.has(t.question_id) ? {...t, auditor_decision: decisions.get(t.question_id)} : t);
+  }
   const model=local?DOCUMENTARY_VERSION:env.OPENAI_MODEL||'gpt-5';
   const fingerprint=await fingerprintReview(mission,body.phase,targets,docs,local?`${model}:${indexHash}`:model);
   if(body.retry_of&&!/^[a-f0-9-]{36}$/i.test(body.retry_of))return json({error:'Identifiant de reprise invalide.'},400);
   const rows=body.retry_of?await events(body.retry_of):[];
-  if(body.retry_of){const prior=rows.find(e=>e.object_id===body.retry_of);if(!prior||!['DOSSIER_REVIEW_FAILED','DOSSIER_REVIEW_COMPLETED'].includes(prior.event_type)||prior.details.fingerprint!==fingerprint)return json({error:'Seule une préparation terminée du même dossier peut être relancée.'},409);}
+  if(body.retry_of){const prior=rows.find(e=>e.object_id===body.retry_of);const previous=prior?.details;
+   const sameDossier=previous?.phase===body.phase && (previous.mode||'AI')===(local?'DOCUMENTARY':'AI') &&
+    JSON.stringify(reviewDocumentIdentity(previous.documents||[]))===JSON.stringify(reviewDocumentIdentity(docs));
+   if(!prior||!['DOSSIER_REVIEW_FAILED','DOSSIER_REVIEW_COMPLETED'].includes(prior.event_type)||!sameDossier)return json({error:'Seule une préparation terminée du même dossier peut être relancée.'},409);}
   const id=uuid(body.retry_of?await sha256(new TextEncoder().encode(`${fingerprint}:${body.retry_of}`)):fingerprint),existing=(await events(id))[0];
   if(existing)return json(publicJob(existing));
   const metadata={fingerprint,phase:body.phase,model,mode:local?'DOCUMENTARY':'AI',mission_context:{number:mission.number,title:mission.title,period:mission.audit_period,referential:mission.referential_version,audit_type:mission.audit_type,client_scope:mission.client_scope},targets,documents:docs.map(({id,original_name,sha256,role,reference})=>({id,original_name,sha256,role,reference}))};

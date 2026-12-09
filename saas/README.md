@@ -175,6 +175,22 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.16.2 — Qualification et décisions d’audit (2026-12-09)
+
+La fiche de contrôle conserve la décision enregistrée et affiche séparément les
+réserves qui affectent le rapport. Elle indique quand une qualification doit
+être enregistrée. Un changement de traitement seul ne réécrit pas la
+qualification. Une proposition IA ne peut plus remplacer un constat existant.
+
+La préparation IA reçoit, par contrôle, le statut et la qualification
+enregistrés pour signaler les divergences factuelles. Le texte de l’analyse
+manuelle reste dans DIAM et peut être relu dans le résultat de préparation,
+à côté de la proposition et des pièces citées. Les préparations historiques
+sont conservées et peuvent être relancées avec les décisions actuelles.
+
+Suivi DIAM **D2F-20261108-C70A7D**. Aucune migration. Retour arrière applicatif
+vers 1.16.1 / `15b22f1a49cdb9bad1b9e7a7e645af763db08fe6`.
+
 ## Version 1.16.1 — Citations précises des preuves (2026-12-04)
 
 Le projet de constat conserve la dernière phrase d’un fichier même lorsque
