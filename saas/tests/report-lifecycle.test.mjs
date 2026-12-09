@@ -273,3 +273,32 @@ test('audit type correction updates only the intended mission, preserves audit w
     globalThis.fetch = previousFetch;
   }
 });
+
+test('the PA report snapshots official editions separately from the version confirmed for the mission', () => {
+  const dossier = blankLifecycle('mission-fixture');
+  const snapshot = {checkedOn:'Date de consultation',editions:[{
+    reference:'XP Z12-012',edition:'Édition publiée de recette',subject:'Formats et statuts',source:'https://example.invalid/afnor'
+  }]};
+  const payload = {official_reference_editions:snapshot,lifecycle:{dossier,assessment:assessLifecycle(dossier)}};
+  const first = structuredReportHtml(payload);
+  assert.match(first,/Édition publiée de recette/);
+  assert.match(first,/Application par la plateforme à confirmer/);
+  const confirmed = structuredReportHtml({...payload,lifecycle:{...payload.lifecycle,dossier:{...dossier,reference_version:'Édition confirmée par les pièces'}}});
+  assert.match(confirmed,/Édition publiée de recette/);
+  assert.match(confirmed,/Édition confirmée par les pièces/);
+  assert.equal(dossier.reference_version,'');
+});
+
+test('the compact PA report keeps full analysis, recommendations and all findings in the annexes', () => {
+  const chain=Array.from({length:9},(_,index)=>({
+    reference:`DGFiP-1.${index+1}`,constat:`CST-${index+1}`,constat_id:`finding-${index+1}`,statut_constat:'OPEN',
+    qualification_retenue:'CRITICAL',reponse_statut:'NOT_STARTED',analyse_auditeur:`Analyse complète ${index+1}`,
+    synthese_constat:`Constat détaillé ${index+1}`,recommandation:`Vérification complète ${index+1}`
+  }));
+  const html=structuredReportHtml({chain});
+  const annexes=html.split('id="pa-annex-1"')[1];
+  assert.doesNotMatch(html.split('id="pa-annex-1"')[0],/CST-9/);
+  assert.match(annexes,/Analyse complète 9/);
+  assert.match(annexes,/CST-9/);
+  assert.match(annexes,/Vérification complète 9/);
+});

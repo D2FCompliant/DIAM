@@ -175,6 +175,16 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.17.5 — Éditions officielles et synthèse du rapport PA (2026-12-09)
+
+Le catalogue PA affiche les éditions AFNOR et DGFiP avec leurs sources.
+Le rapport PA 1.5.0 conserve dans son instantané le catalogue utilisé pour
+son cadrage. La version confirmée pour une mission demeure un champ séparé.
+Pour actualiser les éditions, vérifier les publications officielles puis
+mettre à jour `public/pa-reference-editions.mjs`. La synthèse présente les
+constats prioritaires, avec le détail complet en annexes et dans le dossier
+technique. Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.17.4 — Audit initial et annexes probatoires (2026-12-09)
 
 Un administrateur peut corriger le type d’une mission en cours en audit initial.

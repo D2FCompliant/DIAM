@@ -83,10 +83,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.4",
-  release: "Audit initial et annexes probatoires",
+  version: "1.17.5",
+  release: "Éditions officielles et synthèse du rapport PA",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.4",
+  buildCommit: "local-v1.17.5",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
