@@ -177,6 +177,8 @@ message explicite de configuration manquante.
 
 ## Version 1.19.1 — Formats opérationnels du portail (2026-12-09)
 
+- Une preuve déjà présente dans la mission est rattachée à la réponse et au constat par son empreinte, sans nouvelle copie.
+
 Le portail accepte les preuves XML, JSON, CSV, TXT et LOG en UTF-8, en plus
 des PDF et images. Le fichier d’origine est conservé en stockage privé sans
 exécution ni transformation, avec l’empreinte SHA-256.

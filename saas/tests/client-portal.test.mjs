@@ -46,6 +46,10 @@ async function setup() {
       return params.get("limit") ? rows.slice(0,Number(params.get("limit"))) : rows;
     },
     async insert(table,row) {
+      if (table==="diam_evidences" && tables[table].some(existing=>
+        ["tenant_id","mission_id","sha256"].every(column=>existing[column]===row[column]))) {
+        throw new Error("Duplicate evidence hash in mission");
+      }
       const value={id:id(n++),submitted_at:new Date().toISOString(),...row};
       tables[table].push(value);
       return value;
@@ -138,7 +142,9 @@ test("client replies and evidence are restricted to published findings, safe to 
   assert.equal(tables.diam_client_replies[0].submitted_by,email);
   assert.equal(tables.diam_client_replies[0].translation_validated,false);
   assert.equal(tables.diam_finding_evidences.length,1);
-  assert.equal(tables.diam_evidences[1].sha256,await sha256(bytes));
+  assert.equal(tables.diam_evidences.length,1);
+  assert.equal(tables.diam_client_replies[0].evidence_id,pdfId);
+  assert.equal(tables.diam_finding_evidences[0].evidence_id,pdfId);
   form.set("submission_id",id(19));
   form.set("file",new File(["invalid"],"forged.pdf"));
   await assert.rejects(()=>portal(request(path(id(5)),"POST",form,grant.cookie)),{status:400});
