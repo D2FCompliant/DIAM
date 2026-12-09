@@ -165,3 +165,26 @@ test('API Cyber snapshots are append-only, mission scoped, retry safe and detect
    assert.equal(events.length,2);assert.equal(events[1].details.previous_evidence_id,saved.evidence.id);
  } finally {globalThis.fetch=originalFetch;}
 });
+
+test('the new PA model links each chapter and annex and preserves previous report templates', () => {
+  const data = {
+    preparation: { letter: { lead_auditor: 'Auditeur de recette' } },
+    chain: [{ reference: 'DGFiP-1.1', constat: 'CST-TEST', constat_id: 'f1', statut_constat: 'CLOSED', reponse_statut: 'COMPLIANT' }],
+    client_replies: [{ finding_id: 'f1', message: 'Reply', message_language: 'en', translation_validated: false }],
+    finding_reviews: [{ actor: 'Auditeur', details: {
+      reference: 'DGFiP-1.1', observation: 'Contre-test documenté', outcome: 'CORRECTED',
+      baseline: { number: 'CST-TEST', summary: 'Constat initial', evidence: [{ number: 'EVD-INIT', original_name: 'initial.pdf' }] },
+      evidence: [{ number: 'EVD-REVUE', original_name: 'revue.pdf' }]
+    } }]
+  };
+  const html = structuredReportHtml(data);
+  const anchors = [...html.matchAll(/href="#(pa-[^"]+)"/g)].map(match => match[1]);
+  assert.equal(anchors.length, 14);
+  for (const anchor of anchors) assert.ok(html.includes(`id="${anchor}"`), anchor);
+  const annex = html.split('id="pa-annex-5"')[1];
+  for (const value of ['CST-TEST', 'Reply', 'À valider', 'Constat initial', 'Contre-test documenté', 'EVD-INIT', 'EVD-REVUE']) {
+    assert.ok(annex.includes(value), value);
+  }
+  assert.match(html, /Auditeur de recette/);
+  assert.doesNotMatch(structuredReportHtml({ ...data, template: { id: 'D2F-PA-STRUCTURED', version: '1.1.0' } }), /id="pa-annex-5"/);
+});

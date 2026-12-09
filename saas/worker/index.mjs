@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.17.1",
-  release: "Enregistrement des travaux Cyber",
+  version: "1.17.2",
+  release: "Accès à la fiche et au rapport",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Sauvegarde depuis le domaine Cyber, récupération du brouillon après actualisation et reprise des versions"
+  lastChange: "Réactivation de la fiche et du rapport à l’ouverture de la mission et lecture du rapport enregistré"
 };
 
 const D2F_BUSINESS_SUITE = {
