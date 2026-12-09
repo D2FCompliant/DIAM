@@ -1,3 +1,4 @@
+import translationModels from "../public/translation-models.json" with {type:"json"};
 import {recordReportDocument, reportDocuments, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
 import {PA_REFERENCE_EDITIONS} from '../public/pa-reference-editions.mjs';
 import {AUDIT_REPORT_TEMPLATE, TECHNICAL_DOSSIER_TEMPLATE} from '../public/audit-report.mjs';
@@ -23,13 +24,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.18.1",
-  release: "Campagne de cycles de vie et traduction locale",
+  version: "1.18.2",
+  release: "Traduction dans Safari et revue Cyber",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "La campagne présente tous les scénarios et la traduction se fait localement dans les navigateurs compatibles"
+  lastChange: "Le moteur local fonctionne aussi dans Safari et la revue Cyber distingue l’identité et la date"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -417,14 +418,28 @@ function html(data, status = 200) {
   return new Response(data, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
-function securityHeaders(response) {
+const translationModelPaths = new Set(Object.values(translationModels)
+  .flatMap(model => Object.values(model).map(file => file.name)));
+
+async function serveTranslationModel(pathname) {
+  if (!translationModelPaths.has(pathname)) return new Response("Modèle introuvable.",{status:404});
+  const file = pathname.slice("/api/translation-models/".length);
+  const asset = await fetch(`https://bergamot.s3.amazonaws.com/models/${file}`,{redirect:"error"});
+  if (!asset.ok) return new Response("Modèle temporairement indisponible.",{status:502});
+  const headers = new Headers(asset.headers);
+  headers.delete("set-cookie");
+  headers.set("content-type","application/octet-stream");
+  return new Response(asset.body,{headers,encodeBody:"manual"});
+}
+
+function securityHeaders(response, translationWorker = false) {
   const headers = new Headers(response.headers);
   headers.set("strict-transport-security", "max-age=31536000");
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-frame-options", "DENY");
   headers.set("referrer-policy", "no-referrer");
   headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
-  headers.set("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  headers.set("content-security-policy", `default-src 'self'; script-src 'self'${translationWorker ? " 'wasm-unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   return new Response(response.body, {status:response.status,headers});
 }
 function cors(response) {
@@ -2797,8 +2812,12 @@ export default {
     }
     try {
       if (url.pathname === "/.well-known/d2f-marketplace-app.json") return cors(json(await marketplaceManifest(env, url)));
+      if (request.method === "GET" && url.pathname.startsWith("/api/translation-models/")) {
+        return securityHeaders(await serveTranslationModel(url.pathname));
+      }
       if (url.pathname.startsWith("/api/")) return cors(await handleApi(request, env));
-      return securityHeaders(await env.ASSETS.fetch(request));
+      return securityHeaders(await env.ASSETS.fetch(request),
+        url.pathname === "/translation-engine/worker/translator-worker.js");
     } catch (e) {
       const clean = userFacingError(e);
       return cors(json({ error: clean.message || String(clean) }, clean.status || 500));

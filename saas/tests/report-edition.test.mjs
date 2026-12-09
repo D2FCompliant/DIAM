@@ -100,3 +100,35 @@ test("lifecycle campaign distinguishes 53 preparations from verified results", a
   dossier.tests[0].observed = "Trace observée";
   assert.equal(lifecycleCaseProgress(assessLifecycle(dossier).tests[0]),"Résultat à étayer");
 });
+
+test("a valid Cyber review date is recognized independently of the reviewer", async () => {
+  const {blankCyber, assessCyber, cyberReviewIssues} = await import("../public/cyber.mjs");
+  const dossier = blankCyber("mission");
+  dossier.tests[0].reviewed_at = "2026-12-09";
+  const issues = assessCyber(dossier).tests[0].missing;
+  assert.ok(issues.includes("Auditeur ayant effectué la revue à renseigner."));
+  assert.ok(issues.every(message=>!message.startsWith("Date de revue")));
+  assert.deepEqual(cyberReviewIssues({reviewer:"Eric Example",reviewed_at:"2026-12-09T14:15:00Z"}),[]);
+  assert.match(cyberReviewIssues({reviewer:"Eric Example",reviewed_at:"2026-02-30"})[0],/Date de revue invalide/);
+});
+
+test("the translation download only accepts pinned static assets and sends no request headers upstream", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({url,options});
+    return new Response("model");
+  };
+  try {
+    const origin = "https://diam.test";
+    const path = "/api/translation-models/fren/vocab.fren.spm";
+    assert.equal((await worker.fetch(new Request(origin+"/api/translation-models/unknown"),{})).status,404);
+    assert.equal(calls.length,0);
+    const result = await worker.fetch(new Request(origin+path,{headers:{cookie:"fixture"}}),{});
+    assert.equal(await result.text(),"model");
+    assert.deepEqual(calls,[{url:"https://bergamot.s3.amazonaws.com/models/fren/vocab.fren.spm",options:{redirect:"error"}}]);
+    assert.doesNotMatch(result.headers.get("content-security-policy"),/wasm-unsafe-eval/);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});

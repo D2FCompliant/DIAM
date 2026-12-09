@@ -70,7 +70,7 @@ export function bindCyber({api, getMission, getActor, defaultAuditor = () => "",
       <div class="lcFields">
         <label>Applicabilité<select id="cy-applicability">${[['UNKNOWN','À déterminer'],['YES','Applicable'],['NO','Non applicable']].map(([v,l]) => option(v,l,test.applicability)).join('')}</select></label>
         <label>Conclusion déclarée<select id="cy-result">${['NOT_STARTED','COMPLIANT','PARTIALLY_COMPLIANT','NON_COMPLIANT','NOT_APPLICABLE'].map(v => option(v,resultLabel(v),test.result)).join('')}</select></label>
-        ${Object.entries(CYBER_FIELDS).map(([key,label]) => `<label>${esc(label)}<textarea id="cy-${key}"${key==='reviewer' ? ` placeholder="${esc(defaultAuditor())}"` : ''}>${esc(test[key])}</textarea></label>`).join('')}
+        ${Object.entries(CYBER_FIELDS).map(([key,label]) => `<label>${esc(label)}<textarea id="cy-${key}"${key==='reviewer' ? ` placeholder="${esc(defaultAuditor())}"` : key==='reviewed_at' ? ' placeholder="AAAA-MM-JJ"' : ''}>${esc(test[key])}</textarea></label>`).join('')}
       </div>
       <h4>Pièces sources</h4>
       <div id="cy-proofs">${proofCheckboxes(proofs,test.evidence_ids,missionId)}</div>

@@ -84,10 +84,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.18.1",
+  version: "1.18.2",
   release: "Bilan des travaux sur les cycles de vie",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.18.1",
+  buildCommit: "local-v1.18.2",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -1848,11 +1848,18 @@ async function translateClientEdition() {
   try {
     const settings = {sourceLanguage:"fr",targetLanguage:language};
     const translatorAPI = globalThis.Translator;
-    if (!translatorAPI || await translatorAPI.availability(settings) === "unavailable") {
-      throw Error("La traduction locale est indisponible dans ce navigateur. Ouvre DIAM dans Chrome ou Edge sur ordinateur, ou dépose un PDF traduit en interne.");
-    }
     status("Préparation de la traduction locale…");
-    const translator = await translatorAPI.create(settings);
+    const hasNativeTranslation = translatorAPI &&
+      await translatorAPI.availability(settings).catch(()=> "unavailable") !== "unavailable";
+    let translator;
+    if (hasNativeTranslation) {
+      try { translator = await translatorAPI.create(settings); }
+      catch { /* WebKit and blocked downloads can use DIAM’s local engine. */ }
+    }
+    if (!translator) {
+      const {createReportTranslator} = await import("./report-local-translator.mjs");
+      translator = createReportTranslator(language,status);
+    }
     const stylesheet = await fetch("./report.css");
     if (!stylesheet.ok) {
       translator.destroy();
