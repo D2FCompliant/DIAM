@@ -292,7 +292,7 @@
         <div class="row">
           <select id="missionSelect"></select>
           <button id="openMission">Ouvrir mission</button>
-          <button id="copyClientLink">Copier lien client</button>
+          <button id="copyClientLink">Gérer l’accès client</button>
           <button id="reload">Rafraîchir</button>
           <button id="deleteMission" class="secondary">Supprimer mission</button>
         </div>
@@ -679,6 +679,23 @@
               <button class="secondary" type="submit">Déposer l’édition client</button>
             </form>
             <div id="clientReportDocuments"></div>
+          </section>
+          <section id="clientPublication" aria-labelledby="clientPublicationHeading" hidden>
+            <h3 id="clientPublicationHeading" tabindex="-1">Accès sécurisé du client</h3>
+            <p id="clientPublicationStatus" role="status"></p>
+            <form id="clientPublicationForm" class="reportDeposit">
+              <label>Adresse professionnelle du destinataire <input id="clientPublicationEmail" type="email" maxlength="254" required></label>
+              <label>PDF à partager <select id="clientPublicationPdf" required></select></label>
+              <label><input id="clientPublicationApproved" type="checkbox" required> Ce PDF est validé pour ce destinataire.</label>
+              <button type="submit">Créer une invitation</button>
+            </form>
+            <div id="clientPublicationDelivery" hidden>
+              <label>Lien à envoyer par courriel <input id="clientInvitationLink" type="url" readonly></label>
+              <a id="clientInvitationEmail">Préparer le courriel</a>
+              <label>Code d’accès à transmettre séparément <input id="clientInvitationCode" readonly></label>
+              <p>Ce code n’est affiché qu’à la création de l’invitation. L’invitation expire après 14 jours.</p>
+            </div>
+            <button id="revokeClientPublication" class="secondary" type="button" hidden>Révoquer l’accès client</button>
           </section>
         </div>
         <div id="report"></div>
