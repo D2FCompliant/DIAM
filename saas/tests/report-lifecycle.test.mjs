@@ -215,3 +215,61 @@ test('the PA report distinguishes documented work from a missing assessment with
   assert.match(historical, /Annexe E/);
   assert.doesNotMatch(historical, /Analyse documentée —/);
 });
+
+test('audit type correction updates only the intended mission, preserves audit work, and records the prior lifecycle', async () => {
+  const previousFetch = globalThis.fetch;
+  const id = '00000000-0000-4000-8000-000000000002';
+  const tenant = '00000000-0000-4000-8000-000000000003';
+  const events = [];
+  const mission = {id, status:'IN_PROGRESS', audit_type:'SURVEILLANCE', title:'Mission de recette',
+    audit_period:'[2026-01-01,2026-02-01)', parent_mission_id:'parent', initial_mission_id:'initial',
+    surveillance_year:1, label_valid_from:'2025-01-01', label_valid_until:'2028-01-01',
+    whats_new_required:true, lifecycle_notes:'Ancienne note', updated_at:'2026-01-01T00:00:00Z'};
+  let writes = 0;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    const table = url.pathname.split('/').at(-1);
+    let rows = [];
+    if (table === 'diam_tenants') rows = [{id:tenant}];
+    if (table === 'diam_users') rows = [{id:'auditor',role:'AUDITOR',status:'ACTIVE'}];
+    if (table === 'diam_missions') {
+      assert.equal(url.searchParams.get('tenant_id'),`eq.${tenant}`);
+      assert.equal(url.searchParams.get('id'),`eq.${id}`);
+      if (options.method === 'PATCH') {
+        assert.equal(url.searchParams.get('audit_type'),'eq.SURVEILLANCE');
+        assert.equal(url.searchParams.get('updated_at'),'eq.2026-01-01T00:00:00Z');
+        Object.assign(mission,JSON.parse(options.body));
+        writes++;
+      }
+      rows = [mission];
+    }
+    if (table === 'diam_audit_events' && options.method === 'POST') rows = [events[events.push(JSON.parse(options.body))-1]];
+    return Response.json(rows);
+  };
+  const env={DIAM_ADMIN_EMAIL:'owner@example.invalid',DIAM_ADMIN_PASSWORD:'fixture-password',DIAM_SESSION_SECRET:'fixture-secret',SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture-only'};
+  const call=email=>{
+    const payload=Buffer.from(JSON.stringify({email,exp:Math.floor(Date.now()/1000)+300})).toString('base64url');
+    const cookie=`diam_session=${payload}.${createHmac('sha256',env.DIAM_SESSION_SECRET).update(payload).digest('hex')}`;
+    return worker.fetch(new Request(`https://diam.test/api/missions/${id}/initial-audit`,{method:'POST',headers:{cookie}}),env);
+  };
+  try {
+    assert.equal((await call('auditor@example.invalid')).status,403);
+    assert.equal(writes,0);
+    const response=await call('owner@example.invalid');
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).lifecycle.audit_type,'INITIAL');
+    assert.equal(mission.parent_mission_id,null);
+    assert.equal(mission.label_valid_from,null);
+    assert.equal(mission.whats_new_required,false);
+    assert.equal(mission.title,'Mission de recette');
+    assert.equal(mission.audit_period,'[2026-01-01,2026-02-01)');
+    assert.equal(events[0].details.previous.audit_type,'SURVEILLANCE');
+    assert.equal(events[0].details.requested.audit_type,'INITIAL');
+    const repeated=await call('owner@example.invalid');
+    assert.equal((await repeated.json()).unchanged,true);
+    assert.equal(writes,1);
+    assert.equal(events.length,1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

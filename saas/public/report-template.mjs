@@ -3,7 +3,7 @@ import {CYBER_TITLE,assessCyber} from './cyber.mjs';
 import {hasAuditWork} from './audit-guide.mjs';
 import { periodLabel } from "./audit-period.mjs";
 import { DIMENSIONS, STATUSES } from './lifecycle.mjs';
-export const REPORT_TEMPLATE = {id:'D2F-PA-STRUCTURED',version:'1.3.0',language:'fr'};
+export const REPORT_TEMPLATE = {id:'D2F-PA-STRUCTURED',version:'1.4.0',language:'fr'};
 export const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={COMPLIANT:'Conforme',PARTIALLY_COMPLIANT:'Partiellement conforme',NON_COMPLIANT:'Non conforme',NOT_STARTED:'Non évalué',NOT_APPLICABLE:'Non applicable',PASS:'Démontré',FAIL:'Échec'};
 export const resultLabel = v => labels[v]||v||'Non évalué';
@@ -44,7 +44,8 @@ export function structuredReportHtml(out,kind='audit') {
   if(out.template?.id==='D2F-AUDIT-STRUCTURED'||/Audit personnalisé|RLF-C:SC/.test(out.mission?.referential_version||''))return auditReportHtml(out);
   const {mission={},client={},chain=[],client_replies:replies=[],evidences=[],lifecycle={},release={}}=out;
   const template=out.template||REPORT_TEMPLATE;
-  const progressLabels = template.version === REPORT_TEMPLATE.version;
+  const compactAnnexes = template.version === REPORT_TEMPLATE.version;
+  const progressLabels = compactAnnexes || template.version === '1.3.0';
   const extended = progressLabels || template.version === '1.2.0';
   const controlResult = r => progressLabels ? controlReportResult(r) : resultLabel(r.reponse_statut);
   const sections = [
@@ -72,13 +73,27 @@ export function structuredReportHtml(out,kind='audit') {
   const significant=chain.filter(r=>r.constat && (r.statut_constat!=='CLOSED'||r.reponse_statut!=='COMPLIANT'||r.actions_correctives||replies.some(x=>x.finding_id===r.constat_id)));
   const pending=chain.filter(r=>!['COMPLIANT','NOT_APPLICABLE'].includes(r.reponse_statut));
   const statusRow=s=>{const d=assessment.statuses.find(x=>x.code===s.code);const t=assessment.tests.find(x=>x.id===`CDV-${s.code}`);return [s.code,s.label,s.mandatory?'Obligatoire selon événement / cas applicable':'Facultatif',d?.implemented==='YES'?'Déclaré pris en charge':d?.implemented==='NO'?'Non proposé':'À déclarer',resultLabel(t?.effective),d?.justification||t?.missing?.join(' ; ')||'',proofNames(t?.evidence_ids)];};
+  const lifecycleRows = () => assessment.tests.map(t => {
+    const details = [
+      ['Situation',t.initial_state],['Déclencheur',t.trigger],['Acteur',t.actor],
+      ['Facture',t.invoice_id],['Corrélation',t.correlation_id],['Message',t.message_id],
+      ['Horodatage',t.timestamp],['Statut précédent',t.previous_status],['Statut suivant',t.next_status],
+      ['Transition',t.transition_rule],['Réception',t.reception],['Restitution SI',t.si_restitution],
+      ['Rejeu',t.replay],['Hors ordre',t.out_of_order],['Journal',t.journal_reference],
+      ['SHA-256 payload',t.payload_sha256],['Exclusion',t.exclusion],['Justification',t.justification],
+      ['Éléments manquants',t.missing.join(' ; ')]
+    ].filter(([,v])=>String(v??'').trim()).map(([k,v])=>`${k} : ${v}`).join('\n');
+    const progress = t.effective === 'NOT_STARTED' && t.initial_state?.trim() && !t.observed?.trim()
+      ? 'Scénario préparé — à exécuter' : resultLabel(t.effective);
+    return [`${t.id} — ${t.title}`,t.expected,progress,t.observed||'—',details||'—',proofNames(t.evidence_ids)||'—'];
+  });
   const summary = progressLabels ? [...new Set(chain.map(controlResult))].map(label=>[label,chain.filter(r=>controlResult(r)===label).length]) : reportSummary(chain);
-  return `<article class="d2fReport${progressLabels ? ' paProgressReport' : ''}">
+  return `<article class="d2fReport${progressLabels ? ' paProgressReport' : ''}${compactAnnexes ? ' paLandscapeAnnexes' : ''}">
   <section class="reportCover"><p class="reportBrand">D2F COMPLIANT</p><h1>Rapport d’audit de conformité réglementaire</h1><p class="reportSubtitle">PLATEFORME AGRÉÉE — ${demo?'DÉMONSTRATION FICTIVE — NON OPPOSABLE':'DOSSIER D’AUDIT — À REVOIR ET SIGNER'}</p>
   ${table(['Identification','Dossier'],[
     ['Entité auditée',client.name||'Non renseignée'],['Référence mission',mission.number||mission.id],['Rapport',report.report_number||'Aperçu'],
     ['Programme','PA / DGFiP'],['Période auditée',periodLabel(mission.audit_period)],['Référentiel retenu',mission.referential_version],
-    ...(extended ? [['Responsable de l’audit',out.preparation?.letter?.lead_auditor||'À renseigner']] : []),
+    ...(extended ? [['Responsable de l’audit',out.preparation?.letter?.lead_auditor||'À renseigner'],...(compactAnnexes&&out.preparation?.default_auditor ? [['Auditeur par défaut',out.preparation.default_auditor]] : [])] : []),
     ['Modèle',`${template.id} v${template.version}`],['Généré le / par',`${report.generated_at||out.generated_at||'—'} / ${report.generated_by||out.generated_by||'—'}`],
     ['Version DIAM',`${release.version||'—'} · ${release.buildCommit||'—'}`]
   ])}<p class="reportNotice">${demo?'Les données de cette mission sont des exemples. Ce document ne certifie aucune plateforme réelle.':'Document généré à partir des enregistrements de la mission. La revue, le jugement professionnel et la signature de l’auditeur restent nécessaires avant transmission.'}</p></section>
@@ -90,7 +105,7 @@ export function structuredReportHtml(out,kind='audit') {
   <h3>Cycles de vie des factures — DGFiP-3.9</h3>${p(`${lifecycleConclusion}. ${assessment.passed}/${assessment.total} cas démontrés ; ${assessment.excluded||0} exclusions documentées. Voir chapitre 5 et annexe D.`)}
   ${assessment.issues.length?p(assessment.issues.join(' ')):''}<h3>Cybersécurité</h3>${p(`${cyberConclusion} — ${ca.issues.join(' ')} Voir chapitre 6 et annexe C.`)}<h3>Points significatifs et limites</h3>${table(['Contrôle','Résultat','Élément à solder'],pending.map(r=>[r.reference,controlResult(r),r.report_limitation||r.synthese_constat||r.preuves_attendues]))}</section>
   <section class="reportSection" id="pa-chapter-2"><h2>2. Périmètre et référentiels</h2><h3>2.1 Périmètre</h3>
-  ${table(['Rubrique','Informations'],[['Client',client.name],['Identifiant légal',client.siren||scope.client_legal_identifier],['TVA',scope.client_vat_id],['Pays',client.country],['Adresse',[client.address,scope.client_postal_code,client.city].filter(Boolean).join(', ')],['Périmètre déclaré',scope.declared_scope],['Type d’audit',mission.audit_type],['Notes de mission',mission.lifecycle_notes]])}
+  ${table(['Rubrique','Informations'],[['Client',client.name],['Identifiant légal',client.siren||scope.client_legal_identifier],['TVA',scope.client_vat_id],['Pays',client.country],['Adresse',[client.address,scope.client_postal_code,client.city].filter(Boolean).join(', ')],['Périmètre déclaré',scope.declared_scope],['Type d’audit',compactAnnexes ? ({INITIAL:'Audit initial',SURVEILLANCE:'Audit de surveillance',COMPLEMENTARY:'Audit complémentaire',RENEWAL:'Audit de renouvellement'})[mission.audit_type] || mission.audit_type : mission.audit_type],['Notes de mission',mission.lifecycle_notes]])}
   <h3>2.2 Référentiel officiel et exigences complémentaires</h3>${p(mission.referential_version)}
   <p>Les critères réglementaires et les exigences complémentaires D2F Compliant doivent être distingués. Le référentiel complémentaire ne se substitue pas aux textes officiels. Les versions et localisateurs des critères sont conservés dans la matrice des contrôles.</p>
   ${table(['Cycle de vie','Référence retenue'],[['Version applicable XP Z12-012 / spécifications',dossier?.reference_version||'À renseigner'],['Document / section / localisateur',dossier?.reference_locator||'À renseigner']])}
@@ -129,10 +144,10 @@ export function structuredReportHtml(out,kind='audit') {
   <section class="reportSection reportAnnex" id="pa-annex-1"><h2>Annexe A — Matrice complète des contrôles</h2>${table(['Référence / intitulé','Critère / source','Niveau','Résultat','Constat','Pièces'],chain.map(r=>[`${r.reference} — ${r.question}`,`${r.attendu_dgfip}\n${r.source||''}`,r.qualification_retenue,`${controlResult(r)}${r.report_limitation?' — '+r.report_limitation:''}`,`${r.constat} ${r.synthese_constat}`,r.preuves_associees]))}</section>
   <section class="reportSection reportAnnex" id="pa-annex-2"><h2>Annexe B — Bordereau des pièces et empreintes</h2>${table(['Pièce / fichier','Contrôles','Déposé le / par','SHA-256 complet','Archivage'],evidences.map(e=>[`${e.number} — ${e.original_name}`,chain.filter(r=>r.evidence_ids?.includes(e.id)).map(r=>r.reference).join(', ')||'Pièce transverse non rattachée',`${e.uploaded_at||''} / ${e.uploaded_by||''}`,e.sha256,`${e.archive_status||'Non renseigné'} ${e.archive_id||''}`]))}</section>
   <section class="reportSection reportAnnex" id="pa-annex-3"><h2>Annexe C — Matrice de couverture cybersécurité</h2>${table(['Domaine / exigence','Références','Applicabilité','Conclusion','Observation','Éléments à solder','Preuves'],cyberRows())}${table(['Domaine','Action attendue','Responsable','Échéance','Revue'],ca.tests.map(t=>[t.title,t.recommendation,t.owner,t.due_date,`${t.reviewer||''} ${t.reviewed_at||''}`]))}</section>
-  <section class="reportSection reportAnnex" id="pa-annex-4"><h2>Annexe D — Matrice des tests de cycle de vie</h2>${assessment.tests.map(t=>`<h3>${esc(t.id)} — ${esc(t.title)}</h3>${table(['Champ','Valeur'],[['Attendu',t.expected],['Résultat déclaré / retenu',`${resultLabel(t.result)} / ${resultLabel(t.effective)}`],['Observé',t.observed],['Situation / déclencheur',`${t.initial_state||''} / ${t.trigger||''}`],['Acteur',t.actor],['Facture / corrélation',`${t.invoice_id||''} / ${t.correlation_id||''}`],['Message / horodatage',`${t.message_id||''} / ${t.timestamp||''}`],['Transitions',`${t.previous_status||''} → ${t.next_status||''} ; ${t.transition_rule||''}`],['Réception / restitution SI',`${t.reception||''} / ${t.si_restitution||''}`],['Rejeu / hors ordre',`${t.replay||''} / ${t.out_of_order||''}`],['Journal',t.journal_reference],['Pièces sources',proofNames(t.evidence_ids)],['SHA-256 payload',t.payload_sha256],['Exclusion / manques',t.exclusion||t.justification||t.missing.join(' ; ')]])}`).join('')}</section>
+  <section class="reportSection reportAnnex" id="pa-annex-4"><h2>Annexe D — Matrice des tests de cycle de vie</h2>${compactAnnexes ? table(['Cas','Attendu','Résultat retenu','Observé','Détails et éléments à solder','Pièces sources'],lifecycleRows()) : assessment.tests.map(t=>`<h3>${esc(t.id)} — ${esc(t.title)}</h3>${table(['Champ','Valeur'],[['Attendu',t.expected],['Résultat déclaré / retenu',`${resultLabel(t.result)} / ${resultLabel(t.effective)}`],['Observé',t.observed],['Situation / déclencheur',`${t.initial_state||''} / ${t.trigger||''}`],['Acteur',t.actor],['Facture / corrélation',`${t.invoice_id||''} / ${t.correlation_id||''}`],['Message / horodatage',`${t.message_id||''} / ${t.timestamp||''}`],['Transitions',`${t.previous_status||''} → ${t.next_status||''} ; ${t.transition_rule||''}`],['Réception / restitution SI',`${t.reception||''} / ${t.si_restitution||''}`],['Rejeu / hors ordre',`${t.replay||''} / ${t.out_of_order||''}`],['Journal',t.journal_reference],['Pièces sources',proofNames(t.evidence_ids)],['SHA-256 payload',t.payload_sha256],['Exclusion / manques',t.exclusion||t.justification||t.missing.join(' ; ')]])}`).join('')}</section>
   ${extended ? `<section class="reportSection reportAnnex" id="pa-annex-5"><h2>Annexe E — Constats, contradictoire et contre-audits</h2>
   ${table(['Contrôle / constat','Qualification / état','Constat et recommandation','Correction et contre-test','Pièces'],chain.filter(r=>r.constat).map(r=>[
-    `${r.reference} — ${r.constat}`,`${r.qualification_retenue} / ${r.statut_constat}`,[r.synthese_constat,r.recommandation].filter(Boolean).join('\n'),
+    [`${r.reference} — ${r.constat}`,compactAnnexes&&r.auditeur_constat?`Auditeur : ${r.auditeur_constat}`:''].filter(Boolean).join('\n'),`${r.qualification_retenue} / ${r.statut_constat}`,[r.synthese_constat,r.recommandation].filter(Boolean).join('\n'),
     [r.actions_correctives,r.commentaire_cloture].filter(Boolean).join('\n'),r.preuves_associees
   ]))}
   <h3>Réponses au contradictoire</h3>${table(['Constat','Date','Original','Traduction française validée','Pièce'],replies.map(r=>[
@@ -140,7 +155,7 @@ export function structuredReportHtml(out,kind='audit') {
     r.message_language==='fr'?r.message:r.translation_validated?r.french_translation:'À valider',proofNames([r.evidence_id].filter(Boolean))
   ]))}
   <h3>Contre-audits</h3>${table(['Constat initial / revue','Auditeur / date','Observation / décision','Pièces initiales','Pièces de la revue'],(out.finding_reviews||[]).map(({details:d,actor,created_at})=>[
-    [d.reference,d.baseline?.number,d.baseline?.summary].filter(Boolean).join('\n'),`${actor||'—'} / ${created_at||'—'}`,
+    [d.reference,d.baseline?.number,d.baseline?.summary].filter(Boolean).join('\n'),`${d.reviewer||actor||'—'} / ${created_at||'—'}`,
     [d.observation,({MAINTAINED:'Écart maintenu',CORRECTED:'Correction démontrée',MORE_WORK:'Travaux à compléter'})[d.outcome]].filter(Boolean).join('\n'),
     (d.baseline?.evidence||[]).map(e=>`${e.number} — ${e.original_name}`).join('\n'),(d.evidence||[]).map(e=>`${e.number} — ${e.original_name}`).join('\n')
   ]))}</section>` : ''}

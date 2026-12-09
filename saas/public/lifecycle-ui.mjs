@@ -5,7 +5,7 @@ export function downloadFile(name,content,type='application/json') {
   const url=URL.createObjectURL(new Blob([content],{type}));
   const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function bindLifecycle({api,getMission,run,showTab,refresh,openAuditControl}) {
+export function bindLifecycle({api,getMission,defaultAuditor=()=>"",run,showTab,refresh,openAuditControl}) {
   const $=id=>document.getElementById(id);
   let current=null,missionId='',selected='CDV-200',dirty=false;
   const drafts=new Map();
@@ -43,6 +43,7 @@ export function bindLifecycle({api,getMission,run,showTab,refresh,openAuditContr
     const d=current.dossier;
     if(!d) {$('lifecycleEditor').innerHTML='<p>La dernière matrice est inexploitable. Les pièces sont conservées ; corriger le dossier avant de poursuivre.</p>';return;}
     $('lifecycleEditor').innerHTML=`${versionHistory(current.versions,missionId)}<div class="lcFields"><label>Nature du dossier<select id="lc-mode">${opt('REAL','Audit réel',d.mode)}${opt('DEMO','Démonstration fictive',d.mode)}</select></label>${[['reference_version','Version XP Z12-012 / spécifications applicables'],['reference_locator','Document et section de référence'],['scope','Périmètre et cas applicables'],['reviewer','Auditeur ayant effectué la revue'],['reviewed_at','Date de revue ISO 8601']].map(([k,l])=>`<label>${l}<textarea id="lc-${k}">${esc(d[k])}</textarea></label>`).join('')}</div><h3>Matrice des statuts</h3><p>Les quatre capacités obligatoires doivent être testées sur des scénarios adaptés. Un statut facultatif non proposé doit être justifié.</p><table><thead><tr><th>Code / statut</th><th>Nature</th><th>Prise en charge</th><th>Justification</th></tr></thead><tbody>${STATUSES.map(s=>{const v=d.statuses.find(x=>x.code===s.code);return `<tr><td>${s.code} — ${esc(s.label)}</td><td>${s.mandatory?'Obligatoire selon événement':'Facultatif'}</td><td><select id="lc-status-${s.code}" aria-label="Prise en charge ${s.code}">${[['UNKNOWN','À déclarer'],['YES','Oui'],['NO','Non proposé']].map(([x,l])=>opt(x,l,v.implemented)).join('')}</select></td><td><input id="lc-why-${s.code}" aria-label="Justification ${s.code}" value="${esc(v.justification)}"></td></tr>`;}).join('')}</tbody></table><h3>Campagne de tests</h3><label>Cas à documenter<select id="lc-test-select">${TESTS.map(t=>opt(t.id,`${t.id} — ${t.title}`,selected)).join('')}</select></label><div id="lc-test-editor"></div>`;
+    $('lc-reviewer').placeholder=defaultAuditor();
     renderTest();
     $('lc-test-select').onchange=()=>{capture();selected=$('lc-test-select').value;renderTest();};
     $('lifecycleEditor').oninput=()=>{dirty=true;status('Modifications non enregistrées.');};
@@ -62,6 +63,7 @@ export function bindLifecycle({api,getMission,run,showTab,refresh,openAuditContr
   async function save(testId) {
     if(!current?.dossier||getMission()!==missionId) throw new Error('Recharge la matrice de la mission active.');
     capture();
+    if(testId&&!current.dossier.reviewer.trim()) current.dossier.reviewer=defaultAuditor();
     const out=await api('/api/lifecycle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mission_id:missionId,base_evidence_id:current.evidence?.id||null,dossier:current.dossier,validate_test_id:testId})});
     current={...current,...out};dirty=false;drafts.delete(missionId);
     status(`Version ${out.evidence.number} enregistrée. ${testId?'Revue validée. ':''}${resultLabel(out.assessment.status)} — ${out.assessment.issues.join(' ')}`);

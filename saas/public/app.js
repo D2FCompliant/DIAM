@@ -8,7 +8,8 @@ let navigationEpoch=0;
 let controlBusy=false;
 let answerBaseline='',findingBaseline='',treatmentBaseline='';
 const answerFields=['answerStatus','clientAnswer','auditorAnalysis'];
-const findingFields=['findingSummary','retainedQualification','recommendation'];
+const findingFields=['findingSummary','retainedQualification','recommendation','findingAuditor'];
+const defaultAuditor=()=>state.auditIdentity?.default_auditor||'';
 const qualificationField = 'retainedQualification';
 const qualificationIndex = findingFields.indexOf(qualificationField);
 function renderQualificationState() {
@@ -18,7 +19,7 @@ function renderQualificationState() {
 }
 const snapshot=ids=>JSON.stringify(ids.map(id=>document.getElementById(id)?.value||''));
 function controlDirty(){return Boolean(state.selected&&answerBaseline&&(snapshot(answerFields)!==answerBaseline||snapshot(findingFields)!==findingBaseline||$('findingStatus').value!==treatmentBaseline||$('evidenceFile').files?.length));}
-function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'recorded_reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='answerStatus'?q.reponse_statut||'NOT_STARTED':id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;renderQualificationState();return true;}
+function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'recorded_reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingAuditor:'auditeur_constat',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='answerStatus'?q.reponse_statut||'NOT_STARTED':id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;renderQualificationState();return true;}
 function renderControlNavigation(){
  const index=state.chain.findIndex(q=>q.question_id===state.selected?.question_id);
  $('controlPosition').textContent=index<0?'Choisir un contrôle':`Contrôle ${index+1} sur ${state.chain.length}`;
@@ -82,10 +83,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.17.3",
-  release: "Avancement des travaux dans le rapport PA",
+  version: "1.17.4",
+  release: "Audit initial et annexes probatoires",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.17.3",
+  buildCommit: "local-v1.17.4",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -277,6 +278,7 @@ function bindEvents() {
   $("missionPlanning").onclick = () => $("openAuditPlanning").click();
   $("openGuide").onclick = () => openConduct();
   $("updateMissionProfile").onclick = () => run(updateMissionProfile, "createStatus");
+  $("correctInitialAudit").onclick = () => run(correctInitialAudit, "createStatus");
   $("prepareDgfipAnalysis").onclick = () => run(prepareDgfipAnalysis, "createStatus");
   $("adminPrepareCustomAudit").onclick = () => prepareCustomAuditFromAdmin();
   $("adminOpenGlobalLibrary").onclick = () => prepareGlobalLibrary();
@@ -311,7 +313,7 @@ function bindEvents() {
   $("generateReport").onclick = () => run(generateReport, "reportStatus");
   bindReferenceLibrary({api,run,showTab});
   bindProgramBuilder({api,run,onPrepare:prepareCustomDefinition});
-  auditPreparation=bindAuditPreparation({api,getMission:()=>state.missionId,getClient:()=>({portal:state.clientPortal,token:state.clientToken}),showTab,run});
+  auditPreparation=bindAuditPreparation({api,getMission:()=>state.missionId,getClient:()=>({portal:state.clientPortal,token:state.clientToken}),showTab,run,onIdentity:plan=>{state.auditIdentity={lead_auditor:plan.letter.lead_auditor,default_auditor:plan.default_auditor};}});
   auditGuide=bindGuide({getMission:currentMission,getMissions:()=>state.missions,openMission,showTab,run});
   document.querySelector('[data-tab="guide"]').onclick = () => auditGuide.open();
   document.querySelector('[data-tab="detail"]').onclick = () => openConduct();
@@ -329,10 +331,10 @@ function bindEvents() {
     selectQuestion(index);
     if (state.selected?.reference === reference) $("counterAudit").scrollIntoView({block:"start"});
   };
-  bindCyber({ api, getMission: () => state.missionId, getActor: () => state.actor, run, showTab, refresh: loadChain, openAuditControl });
-  bindLifecycle({ api, getMission: () => state.missionId, run, showTab, refresh: loadChain, openAuditControl });
+  bindCyber({ api, getMission: () => state.missionId, getActor: () => state.actor, defaultAuditor, run, showTab, refresh: loadChain, openAuditControl });
+  bindLifecycle({ api, getMission: () => state.missionId, defaultAuditor, run, showTab, refresh: loadChain, openAuditControl });
   counterAudit = bindCounterAudit({
-    api, getMission: () => state.missionId, getSelected: () => state.selected,
+    api, getMission: () => state.missionId, getSelected: () => state.selected, defaultAuditor,
     getProofs: () => state.pieces?.proofs || state.selected?.preuves || [], contentUrl: proofContentUrl,
     act: controlAction, reportError: message => setStatus(message, "error")
   });
@@ -395,6 +397,7 @@ function prepareNewMission(options = {}) {
 }
 
 function resetMissionForm() {
+  renderMissionAuditType(null);
   $("clientName").value = "";
   $("siren").value = "";
   $("legalIdentifier").value = "";
@@ -695,6 +698,7 @@ function currentMission() {
 }
 
 function fillMissionForm(mission) {
+  renderMissionAuditType(mission);
   if (!mission) return;
   const pa=auditProgramFromMission(mission).id==='PA_DGFIP';
   $('openLifecycleReport').hidden=!pa;
@@ -1030,7 +1034,7 @@ async function openMission(id) {
   state.documentId = null;
   state.suggestionId = null;
   state.selectedClientFinding = null;
-  state.chain = []; state.pieces = null; state.documents = []; state.suggestions = []; state.clientFindings = [];
+  state.chain = []; state.pieces = null; state.auditIdentity = null; state.documents = []; state.suggestions = []; state.clientFindings = [];
   lastReport = null;
   $("report").replaceChildren();
   $("detailEmpty").hidden = false;
@@ -1071,6 +1075,39 @@ async function createMission() {
   await refreshAll();
   openConduct();
   } finally { $("createMission").disabled = false; }
+}
+
+function renderMissionAuditType(mission) {
+  $("missionAuditType").hidden = !mission;
+  $("missionAuditTypeLabel").textContent = mission ? auditTypeLabel(mission.audit_type) : "";
+  $("correctInitialAudit").hidden = !mission || !mission.audit_type || mission.audit_type === "INITIAL" ||
+    state.demo || document.body?.classList.contains("limitedUser") ||
+    ["COMPLETED", "ARCHIVED", "CANCELLED"].includes(mission.status);
+}
+
+async function correctInitialAudit() {
+  const mission = currentMission();
+  if (!mission || mission.audit_type === "INITIAL") return;
+  const button = $("correctInitialAudit");
+  if (button.disabled) return;
+  if (!confirm(`Corriger ${mission.number} en audit initial ? Les dates héritées de l’ancien cycle et les liens de surveillance seront retirés de cette fiche.`)) return;
+  button.disabled = true;
+  try {
+    const out = await api(`/api/missions/${encodeURIComponent(mission.id)}/initial-audit`, {method: "POST"});
+    if (out.unchanged) {
+      if (state.missionId === mission.id) await loadMissions();
+      return;
+    }
+    Object.assign(mission, out.lifecycle);
+    if (state.missionId === mission.id) {
+      renderMissionAuditType(mission);
+      renderClientFacts();
+      renderMissionList();
+      setStatus("Audit initial enregistré. Génère une nouvelle version du rapport pour reprendre ce type.", "success", "createStatus");
+    }
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function updateMissionProfile() {
@@ -1152,6 +1189,7 @@ async function loadChain() {
   const data = await api(`/api/audit-chain?mission_id=${id}`);
   if (id!==state.missionId || epoch!==missionEpoch) return;
   state.chain = data.chain;
+  state.auditIdentity = data.identity || null;
   state.pieces = data.pieces || null;
   if(state.selected) state.selected=state.chain.find(q=>q.question_id===state.selected.question_id)||null;
   if (selectedAuditProgramId() === "CUSTOM_CDC") {$("customControlsText").value = data.chain.map(q=>q.attendu_dgfip||q.question).join("\n");preparedQuestions=data.chain.map(q=>({requirement:q.attendu_dgfip,question:q.question}));}
@@ -1243,6 +1281,10 @@ function selectQuestion(index,afterSave=false) {
   $("clientAnswer").value = q.reponse_client || "";
   $("auditorAnalysis").value = q.analyse_auditeur || "";
   $("findingSummary").value = q.synthese_constat || "";
+  $("findingAuditor").value = q.auditeur_constat || "";
+  $("findingAuditor").placeholder = defaultAuditor() || "Nom de l’auditeur";
+  $("findingAuditLead").textContent = state.auditIdentity?.lead_auditor
+    ? `Responsable de l’audit : ${state.auditIdentity.lead_auditor}` : "";
   $("retainedQualification").value = q.qualification_retenue || q.qualification_base || "LOW";
   $("recommendation").value = state.selected.recommandation || "";
   $("findingStatus").value = state.selected.statut_constat || "OPEN";
@@ -1308,13 +1350,15 @@ async function saveFinding() {
       question_id: state.selected.question_id,
       summary: $("findingSummary").value,
       ...(includeQualification ? {retained_qualification: qualification} : {}),
-      recommendation: $("recommendation").value
+      recommendation: $("recommendation").value,
+      auditor_name: $("findingAuditor").value.trim() || state.selected.auditeur_constat || defaultAuditor()
     })
   });
   findingBaseline=submittedFinding;
   renderQualificationState();
   await loadChain();
   if (state.selected?.qualification_retenue) {
+    $("findingAuditor").value = state.selected.auditeur_constat || "";
     $(qualificationField).value = state.selected.qualification_retenue;
     findingBaseline = snapshot(findingFields);
     renderQualificationState();

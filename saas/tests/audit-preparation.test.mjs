@@ -18,3 +18,15 @@ test('method validation requires source and independent review workflow, not a v
 test('nonadmin users cannot publish organism methods',async()=>{const h=harness();h.setAdmin(false);await assert.rejects(()=>h.call('/api/audit-methods',{method:{}}),/Admin required/);});
 
 test('full preparation workflow requires client confirmation and an independent reviewer',async()=>{const h=harness();const method={...Object.fromEntries(Object.keys(METHOD_FIELDS).map(k=>[k,'Fixture approved procedure'])),status:'VALIDATED',require_signed_letter:false,independent_review:true,require_control_mapping:false};const m=await(await h.call('/api/audit-methods',{method})).json();const plan=ready();plan.method_profile={id:m.id,revision:m.revision};const saved=await(await h.call('/api/audit-preparation',{action:'AUDITOR_SAVE',plan})).json();assert.ok(saved.revision);const confirmed=await(await h.call('/api/client/preparation',{action:'CLIENT_CONFIRM',base_revision:saved.revision,actor_name:'Client fixture',comment:'Confirmed'})).json();assert.equal(confirmed.confirmation_current,true);assert.equal((await h.call('/api/audit-preparation',{action:'AUDITOR_APPROVE',base_revision:confirmed.revision})).status,400);h.setActor('reviewer');const approved=await(await h.call('/api/audit-preparation',{action:'AUDITOR_APPROVE',base_revision:confirmed.revision})).json();assert.equal(approved.plan.approval.approved_by,'reviewer');plan.letter.scope='Changed perimeter';const changed=await(await h.call('/api/audit-preparation',{action:'AUDITOR_SAVE',base_revision:approved.revision,plan})).json();assert.equal(changed.plan.approval,null);assert.equal(changed.plan.client_confirmation,null);});
+
+test('the default auditor is independent of the lead and excluded from the client draft view', () => {
+  const plan = ready();
+  plan.letter.lead_auditor = 'Responsable désigné';
+  plan.default_auditor = '  Auditeur désigné  ';
+  const normalized = normalizePreparation(plan, mid);
+  assert.equal(normalized.letter.lead_auditor, 'Responsable désigné');
+  assert.equal(normalized.default_auditor, 'Auditeur désigné');
+  assert.equal(publicPreparation(normalized).default_auditor, undefined);
+  const {default_auditor, ...legacy} = plan;
+  assert.equal(normalizePreparation(legacy, mid).default_auditor, '');
+});
