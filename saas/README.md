@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.6 — Fermeture des menus flottants (2026-12-09)
+
+Les fenêtres « Dans cette étape » et « À propos » se ferment au clic à
+l’extérieur de la fenêtre. Les sections dépliables intégrées restent ouvertes
+pendant le travail sur un formulaire.
+
+Support D2F-20261108-C70A7D.
+
 ## Version 1.18.5 — Retour au début du rapport (2026-12-09)
 
 Le bouton « Retour au début » reste accessible dans la barre de navigation pendant
