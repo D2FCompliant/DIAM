@@ -175,6 +175,17 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.18.2 — Traduction dans Safari et date de revue Cyber (2026-12-09)
+
+Safari peut préparer l’édition client depuis DIAM avec Bergamot WebAssembly.
+DIAM sert le moteur libre et relaie uniquement le téléchargement des modèles
+publics dont les empreintes sont fixées dans le catalogue. Le texte reste dans
+le navigateur. Le moteur et ses sources sont disponibles auprès de
+[Bergamot](https://github.com/browsermt/bergamot-translator).
+La matrice Cyber distingue la date absente, la date invalide et l’auteur de
+revue absent. Les conclusions de contrôle demeurent soumises aux mêmes preuves.
+Suivi D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.18.1 — Campagne des 53 cas et traduction sans API payante (2026-12-09)
 
 Le bilan de la matrice distingue préparation, démonstration et statuts à confirmer.

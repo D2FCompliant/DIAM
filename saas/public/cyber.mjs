@@ -134,12 +134,23 @@ export function normalizeCyber(input,missionId,proofs=[]) {
  if(!Array.isArray(t.evidence_ids)||t.evidence_ids.some(id=>!proofs.some(p=>p.id===id&&p.mission_id===missionId&&p.original_name!==CYBER_FILE))) throw new Error('Preuve extérieure à la mission ou matrice utilisée comme preuve.');
  row.evidence_ids=[...new Set(t.evidence_ids)];return row;});return d;
 }
+export function cyberReviewIssues(test) {
+ const issues = [];
+ if (!test.reviewer?.trim()) issues.push('Auditeur ayant effectué la revue à renseigner.');
+ const date = test.reviewed_at?.trim() || '';
+ if (!date) issues.push('Date de revue à renseigner.');
+ else if (!/^\d{4}-\d{2}-\d{2}(?:T.+)?$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+     new Date(date.slice(0,10)+'T00:00:00Z').toISOString().slice(0,10) !== date.slice(0,10)) {
+   issues.push('Date de revue invalide. Utiliser AAAA-MM-JJ, par exemple 2026-12-09.');
+ }
+ return issues;
+}
 export function assessCyber(d,proofs=[]) {
  const tests=CYBER_CONTROLS.map(c=>{const t=d?.tests.find(t=>t.id===c.id)||blankCyber('').tests.find(t=>t.id===c.id);const missing=[];
  if(t.applicability==='UNKNOWN') missing.push('Applicabilité à déterminer.');
  if(!t.applicability_reason?.trim()) missing.push('Justification d’applicabilité manquante.');
  if(!t.source?.trim()) missing.push('Source, version et section à vérifier.');
- if(!t.reviewer?.trim()||!Number.isFinite(Date.parse(t.reviewed_at))) missing.push('Revue datée manquante.');
+ missing.push(...cyberReviewIssues(t));
  let effective=t.result;
  if(t.applicability==='NO'&&t.result==='NOT_APPLICABLE') {if(missing.length) effective='NOT_STARTED';}
  else {
