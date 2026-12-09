@@ -20,7 +20,9 @@ function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des sai
 function renderControlNavigation(){
  const index=state.chain.findIndex(q=>q.question_id===state.selected?.question_id);
  $('controlPosition').textContent=index<0?'Choisir un contrôle':`Contrôle ${index+1} sur ${state.chain.length}`;
- $('controlProgress').textContent=`${state.chain.filter(q=>q.reponse_statut&&q.reponse_statut!=='NOT_STARTED').length} réponses renseignées sur ${state.chain.length}`;
+ const {started, awaitingDecision} = auditProgress(state.chain);
+ const label = started === 1 ? 'contrôle entamé' : 'contrôles entamés';
+ $('controlProgress').textContent = `${started} ${label} sur ${state.chain.length} · ${awaitingDecision} en attente de décision`;
  $('controlJump').innerHTML=state.chain.map((q,i)=>`<option value="${i}">${escapeHtml(q.reference)} — ${escapeHtml(q.question)}</option>`).join('');$('controlJump').value=String(index);
  for(const id of ['controlPrevious','controlNext','controlJump','controlList','controlSaveNext','saveAnswer','saveFinding','closeFinding','uploadEvidence','analyzeControlGap','useControlGapProposal'])if($(id))$(id).disabled=controlBusy||index<0;
  for(const id of ['draftControlAnalysis','draftFinding','attachControlDocument','existingControlDocument'])if($(id))$(id).disabled=controlBusy||index<0;
@@ -53,7 +55,7 @@ import {bindAuditPreparation} from './audit-preparation-ui.mjs';
 let auditPreparation;
 let dossierWorkspace;
 import {bindReferenceLibrary} from './reference-library-ui.mjs';
-import {auditControlReason, bindGuide, nextAuditControl} from './audit-guide.mjs';
+import {auditControlReason, auditProgress, bindGuide, nextAuditControl} from './audit-guide.mjs';
 import {extractVerifiedText} from './document-text.mjs';
 import {controlGapProposal} from './documentary-review.mjs';
 import {proposalHtml, proposalText} from './audit-proposal.mjs';
@@ -77,10 +79,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.16.2",
-  release: "Qualification et décisions d’audit",
+  version: "1.16.3",
+  release: "Avancement des contrôles d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.16.2",
+  buildCommit: "local-v1.16.3",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';

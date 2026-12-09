@@ -1,7 +1,7 @@
-import {auditControlReason,nextAuditControl} from '../public/audit-guide.mjs';
+import {auditControlReason,auditProgress,nextAuditControl} from '../public/audit-guide.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
 const source=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^init\(\)\.catch.*;$/m,'');
-function fixture(){const fields=new Map();const $=id=>{if(!fields.has(id))fields.set(id,{value:'',textContent:'',innerHTML:'',style:{},files:[],classList:{add(){},remove(){},toggle(){}},replaceChildren(){},closest(){return {};}});return fields.get(id);};let accepted=false;const context=vm.createContext({document:{getElementById:$,querySelector:()=>null,querySelectorAll:()=>[]},window:{addEventListener(){},scrollTo(){}},confirm:()=>accepted,console,auditControlReason,nextAuditControl,FormData});vm.runInContext(source+`\nconst realRenderNavigation=renderControlNavigation;renderChain=()=>{};renderControlNavigation=()=>{};globalThis.h={state,realRenderNavigation,setBusy:v=>controlBusy=v,selectQuestion,saveAndNextControl,openConduct,uploadEvidence,saveAnswer,saveFinding,updateFindingStatus,showTab,controlDirty,setApi:f=>api=f};`,context);const h=context.h;h.state.missionId='m';h.state.missions=[{id:'m',referential_version:'Audit personnalisé NF525'}];let rows=[1,2,3].map(n=>({question_id:'q'+n,reference:'§6.1.1.'+n,question:'Exigence '+n,attendu_dgfip:'Texte '+n,checklist:[],reponse_statut:'NOT_STARTED',reponse_client:'',analyse_auditeur:'',synthese_constat:'',qualification_retenue:'HIGH',recommandation:'',statut_constat:'OPEN'}));h.state.chain=structuredClone(rows);const posts=[];h.setApi(async(path,opts)=>{if(opts){const body=JSON.parse(opts.body);posts.push({path,body});if(path==='/api/answers'){const q=rows.find(x=>x.question_id===body.question_id);Object.assign(q,{reponse_statut:body.compliance_status,reponse_client:body.client_answer,analyse_auditeur:body.auditor_analysis});}if(path==='/api/findings'){const q=rows.find(x=>x.question_id===body.question_id);Object.assign(q,{constat_id:'finding-1',synthese_constat:body.summary,qualification_retenue:body.retained_qualification,recommandation:body.recommendation});}return {};}return {chain:structuredClone(rows),result:{opinion:'AUDIT INCOMPLET',reason:'Fixture'}};});h.selectQuestion(0);return {...h,$,posts,rows,accept:v=>accepted=v};}
+function fixture(){const fields=new Map();const $=id=>{if(!fields.has(id))fields.set(id,{value:'',textContent:'',innerHTML:'',style:{},files:[],classList:{add(){},remove(){},toggle(){}},replaceChildren(){},closest(){return {};}});return fields.get(id);};let accepted=false;const context=vm.createContext({document:{getElementById:$,querySelector:()=>null,querySelectorAll:()=>[]},window:{addEventListener(){},scrollTo(){}},confirm:()=>accepted,console,auditControlReason,auditProgress,nextAuditControl,FormData});vm.runInContext(source+`\nconst realRenderNavigation=renderControlNavigation;renderChain=()=>{};renderControlNavigation=()=>{};globalThis.h={state,realRenderNavigation,setBusy:v=>controlBusy=v,selectQuestion,saveAndNextControl,openConduct,uploadEvidence,saveAnswer,saveFinding,updateFindingStatus,showTab,controlDirty,setApi:f=>api=f};`,context);const h=context.h;h.state.missionId='m';h.state.missions=[{id:'m',referential_version:'Audit personnalisé NF525'}];let rows=[1,2,3].map(n=>({question_id:'q'+n,reference:'§6.1.1.'+n,question:'Exigence '+n,attendu_dgfip:'Texte '+n,checklist:[],reponse_statut:'NOT_STARTED',reponse_client:'',analyse_auditeur:'',synthese_constat:'',qualification_retenue:'HIGH',recommandation:'',statut_constat:'OPEN'}));h.state.chain=structuredClone(rows);const posts=[];h.setApi(async(path,opts)=>{if(opts){const body=JSON.parse(opts.body);posts.push({path,body});if(path==='/api/answers'){const q=rows.find(x=>x.question_id===body.question_id);Object.assign(q,{reponse_statut:body.compliance_status,reponse_client:body.client_answer,analyse_auditeur:body.auditor_analysis});}if(path==='/api/findings'){const q=rows.find(x=>x.question_id===body.question_id);Object.assign(q,{constat_id:'finding-1',synthese_constat:body.summary,qualification_retenue:body.retained_qualification,recommandation:body.recommendation});}return {};}return {chain:structuredClone(rows),result:{opinion:'AUDIT INCOMPLET',reason:'Fixture'}};});h.selectQuestion(0);return {...h,$,posts,rows,accept:v=>accepted=v};}
 test('save and next persists the current control, opens the next and retains data when returning',async()=>{const h=fixture();h.$('clientAnswer').value='Réponse1';h.$('answerStatus').value='COMPLIANT';await h.saveAndNextControl();assert.equal(h.state.selected.question_id,'q2');assert.equal(h.posts[0].body.question_id,'q1');h.selectQuestion(0);assert.equal(h.$('clientAnswer').value,'Réponse1');assert.equal(h.$('answerStatus').value,'COMPLIANT');assert.equal(h.posts.length,1);});
 test('failed saves leave the selected control and unsaved text intact',async()=>{const h=fixture();h.$('clientAnswer').value='À conserver';h.setApi(async()=>{throw Error('Serveur indisponible');});await assert.rejects(()=>h.saveAndNextControl(),/Serveur indisponible/);assert.equal(h.state.selected.question_id,'q1');assert.equal(h.$('clientAnswer').value,'À conserver');assert.equal(h.controlDirty(),true);});
 test('previous, next, direct selection and leaving the workspace cannot discard edits without confirmation',()=>{const h=fixture();h.$('auditorAnalysis').value='Non sauvegardé';h.selectQuestion(1);assert.equal(h.state.selected.question_id,'q1');assert.equal(h.showTab('audit'),false);h.accept(true);h.selectQuestion(2);assert.equal(h.state.selected.question_id,'q3');assert.equal(h.$('auditorAnalysis').value,'');});
@@ -76,4 +76,29 @@ test('a reporting limitation cannot replace the auditor decision when saving the
   assert.equal(h.$('controlDecisionLimitation').textContent, limitation);
   await h.saveAnswer();
   assert.equal(h.posts.at(-1).body.compliance_status, 'COMPLIANT');
+});
+
+test('saved audit work counts toward progress while the control still awaits a decision', async () => {
+  const h = fixture();
+  h.rows[1].reponse_statut = 'COMPLIANT';
+  h.$('auditorAnalysis').value = 'Revue documentaire faite, test opérationnel à conduire.';
+  h.realRenderNavigation();
+  assert.match(h.$('controlProgress').textContent, /0 contrôles entamés sur 3/);
+  await h.saveAnswer();
+  h.realRenderNavigation();
+  assert.equal(h.$('controlProgress').textContent, '2 contrôles entamés sur 3 · 1 en attente de décision');
+  assert.equal(h.state.selected.reponse_statut, 'NOT_STARTED');
+  assert.match(auditControlReason(h.state.selected, true), /Travaux enregistrés/);
+});
+
+test('audit progress counts saved proof and findings once and retains decisions under reporting limits', () => {
+  const chain = [
+    {reponse_statut:'NOT_STARTED', reponse_client:'   '},
+    {reponse_statut:'NOT_STARTED', preuves:[{id:'proof'}]},
+    {reponse_statut:'NOT_STARTED', constat_id:'finding', analyse_auditeur:'Observation'},
+    {reponse_statut:'NOT_STARTED', recorded_reponse_statut:'COMPLIANT', report_limitation:'Preuve manquante'},
+    {reponse_statut:'NOT_APPLICABLE'}
+  ];
+  assert.deepEqual(auditProgress(chain), {started:4, awaitingDecision:2});
+  assert.equal(nextAuditControl(chain, 2), 3);
 });

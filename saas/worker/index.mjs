@@ -21,13 +21,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.16.2",
-  release: "Qualification et décisions d’audit",
+  version: "1.16.3",
+  release: "Avancement des contrôles d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-09",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Préservation des qualifications et comparaison des propositions IA avec les décisions enregistrées"
+  lastChange: "Prise en compte des travaux enregistrés dans le compteur des contrôles entamés"
 };
 
 const D2F_BUSINESS_SUITE = {

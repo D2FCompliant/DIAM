@@ -175,6 +175,16 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.16.3 — Avancement des contrôles d’audit (2026-12-09)
+
+Le compteur inclut les contrôles dont la réponse, l’analyse, une preuve, un
+constat ou une décision ont été enregistrés. Parmi ces contrôles, il indique
+combien attendent encore une décision de l’auditeur. Les contrôles entamés
+qui restent « À examiner » figurent dans les points à traiter.
+
+Suivi DIAM **D2F-20261108-C70A7D**. Aucune migration. Retour arrière applicatif
+vers 1.16.2 / `9f56b76c1c4c548d0a7490bb0a4621698a9fff03`.
+
 ## Version 1.16.2 — Qualification et décisions d’audit (2026-12-09)
 
 La fiche de contrôle conserve la décision enregistrée et affiche séparément les
