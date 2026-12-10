@@ -1,6 +1,8 @@
 import {auditReportLinks} from "../public/report-evidence.mjs";
 import { APPROVED, CONSOLIDATION, PROPOSED, approvedAnalysis, consolidationState, coverageCategories, readConsolidation } from "./consolidation.mjs";
 import {handleClientPortal,manageClientPublication} from "./client-portal.mjs";
+import {consolidatedActions} from "../public/report-actions.mjs";
+import {readActionTracking, actionRevisionId} from "./action-tracking.mjs";
 import {readInterimDetails} from "../public/report-interim.mjs";
 import translationModels from "../public/translation-models.json" with {type:"json"};
 import {recordReportDocument, reportDocuments, reportMissionMetadata, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
@@ -28,13 +30,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.23.0",
+  version: "1.24.0",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-10",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Espace de revue et de rapports en quatre onglets"
+  lastChange: "Registre des actions d’audit et historique de pilotage"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1618,6 +1620,7 @@ async function auditChain(db, tenantId, missionId, loadedEvidence) {
       synthese_constat: f?.summary || "",
       auditeur_constat: auditorByFinding.get(f?.id) || "",
       statut_constat: f?.status || "",
+      finding_updated_at: f?.updated_at || "",
       non_conformites: relatedNc.map((n) => `${n.number} [${n.status}] ${n.title}`).join(" | "),
       registered_actions: relatedActions.map(({number,action,priority,owner,due_date,status,verification_comment})=>({number,action,priority,owner,due_date,status,verification_comment})),
       actions_correctives: relatedActions.map((a) => `${a.number} [${a.status}] ${a.action}`).join(" | "),
@@ -2118,7 +2121,7 @@ async function handleApi(request, env) {
     const {approval, proposal} = consolidationState(events);
     const chain = await auditChain(db,tenant.id,missionId);
     const control = chain.find(row=>row.question_id === question);
-    const {preuves_associees,actions_correctives,...stableControl} = control;
+    const {preuves_associees,actions_correctives,finding_updated_at,...stableControl} = control;
     const baselineState = {...stableControl,evidence_ids:[...control.evidence_ids].sort(),
       preuves:[...control.preuves].sort((a,b)=>a.id.localeCompare(b.id)),
       registered_actions:[...control.registered_actions].sort((a,b)=>a.number.localeCompare(b.number))};
@@ -2777,6 +2780,53 @@ async function handleApi(request, env) {
     }, 201);
   }
 
+  if (path === "/api/action-register" && ["GET","POST"].includes(request.method)) {
+    const update = request.method === "POST" ? await readBody(request) : null;
+    const missionId = update ? update.mission_id : url.searchParams.get("mission_id");
+    if (typeof missionId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(missionId)) throw new HttpError("Mission invalide.",400);
+    await ensureMissionAccess(db, tenant.id, missionId, currentUser);
+    const scope = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}`;
+    const evidences = await missionEvidence(db,tenant.id,missionId);
+    const [chain, reports, history, replies] = await Promise.all([
+      auditChain(db,tenant.id,missionId,evidences),
+      db.select("diam_reports",`${scope}&select=payload,generated_at&order=generated_at.desc,id.desc&limit=1`),
+      selectAll(db,"diam_audit_events",`${scope}&order=created_at.asc,id.asc`),
+      selectAll(db,"diam_client_replies",`${scope}&order=submitted_at.desc,id.asc`)
+    ]);
+    const byRef = reference => chain.find(control => control.reference === reference)?.question_id;
+    const lifecycleId = byRef("DGFiP-3.9");
+    const cyberId = byRef("DGFiP-7.3");
+    const [lifecycle,cyber] = await Promise.all([
+      lifecycleId && readLifecycle(db,tenant.id,missionId,lifecycleId,evidences),
+      cyberId && readLifecycle(db,tenant.id,missionId,cyberId,evidences,cyberConfig)
+    ]);
+    const [latest] = reports;
+    const model = {
+      chain: chain.map(row=>approvedAnalysis(row,history.filter(event=>event.object_type===CONSOLIDATION && event.object_id===row.question_id).reverse())),
+      interim:latest?.payload?.interim || (lifecycleId ? readInterimDetails() : null),
+      generated_at:latest?.generated_at, lifecycle, cyber, evidences:evidences.map(evidenceMetadata),
+      client_replies:replies,
+      audit_history:history.map(({id,actor,object_id,event_type,created_at})=>({id,actor,object_id,event_type,created_at})),
+      finding_reviews:history.filter(event=>event.event_type==="FINDING_COUNTER_AUDIT_RECORDED"),
+      action_events:history.filter(event=>event.event_type==="AUDIT_ACTION_TRACKING_CONFIRMED")
+    };
+    const actions = consolidatedActions(model);
+    if (!update) return json({actions});
+    if (!["OWNER","MANAGER","AUDITOR"].includes(currentUser?.role)) throw new HttpError("Confirmation réservée à l’équipe d’audit.",403);
+    const row = actions.find(action=>action.id===update.action_id);
+    if (!row) throw new HttpError("Action introuvable dans cette mission.",404);
+    const details = readActionTracking(update);
+    if (row.revision !== update.revision) throw new HttpError("Cette action a changé. Recharge le registre avant de confirmer.",409);
+    const id = await actionRevisionId(tenant.id,missionId,row.id,row.revision);
+    const event = await db.insertIfAbsent("diam_audit_events", {
+      id, tenant_id:tenant.id, mission_id:missionId, actor:who,
+      event_type:"AUDIT_ACTION_TRACKING_CONFIRMED", object_type:"AUDIT_ACTION",object_id:row.id,
+      details:{...details,action_id:row.id,previous_revision:row.revision,findings:row.finding,reference:row.reference}
+    },"id");
+    if (!event) throw new HttpError("Cette action a changé. Recharge le registre avant de confirmer.",409);
+    return json({actions:consolidatedActions({...model,action_events:[...model.action_events,event]})});
+  }
+
   if (path === "/api/reports" && request.method === "GET") {
     const missionId = url.searchParams.get("mission_id");
     await ensureMissionAccess(db, tenant.id, missionId, currentUser);
@@ -2862,7 +2912,8 @@ async function handleApi(request, env) {
       result.reason += " Des références probatoires doivent être vérifiées dans le dossier technique.";
     }
     const [previous] = await db.select("diam_reports",
-      `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&select=report_number&order=generated_at.desc,id.desc&limit=1`);
+      `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&select=report_number,payload&order=generated_at.desc,id.desc&limit=1`);
+    if (interim && !Object.hasOwn(b.interim || {}, "actionPlan")) interim.action_plan = previous?.payload?.interim?.action_plan || [];
     const document_control = {
       reference: `RAP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       issued_at: new Date().toISOString(),
@@ -2870,6 +2921,9 @@ async function handleApi(request, env) {
       previous_reference: previous?.report_number || null
     };
     const reportPayload = { document_control,interim,documents,report_integrity,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission:reportMissionMetadata(mission), client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: document_control.issued_at, generated_by: who };
+    reportPayload.action_register = consolidatedActions({...reportPayload,
+      action_events:historyRows.filter(event=>event.event_type==="AUDIT_ACTION_TRACKING_CONFIRMED")
+    });
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

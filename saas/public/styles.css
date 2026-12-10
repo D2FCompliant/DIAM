@@ -781,7 +781,6 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
   gap: 8px;
   align-items: center;
 }
-#reportActionScope { max-width: 65ch; }
 .reportFieldset {
   margin: 12px 0 0;
   min-width: 0;
@@ -819,14 +818,6 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
 .reportTableScroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 .reportTableScroll table { margin: 0; }
 .reportTableScroll > p { margin: 10px; }
-.reportActionTable { min-width: 560px; }
-.reportActionTable td { vertical-align: top; }
-.reportActionTable th:first-child, .reportActionTable th:last-child { width: 8%; }
-.reportActionTable th:nth-child(2) { width: 19%; }
-.reportActionTable textarea { min-height: 52px; }
-#reportConsolidated { max-height: 34rem; }
-#reportConsolidated caption { text-align: left; padding: 6px 10px; }
-#reportConsolidated td:last-child { white-space: pre-wrap; }
 .reportDocumentOptions {
   display: grid;
   grid-template-columns: minmax(220px, 2fr) minmax(145px, 1.35fr) minmax(95px, .7fr) minmax(85px, .65fr) auto;
@@ -893,3 +884,37 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
 .documentTypeShortcuts .quickActions { margin: 8px 0; }
 @media(max-width: 1050px) { .card .grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width: 650px) { .card .grid, .card .twoCols, .rubricAxes { grid-template-columns: minmax(0,1fr); } .workflowBar { position: static; } }
+
+.registerToolbar { position: sticky; top: 0; z-index: 2; padding: .65rem .25rem .75rem; background: var(--surface, white); }
+.registerFilters { display: grid; grid-template-columns: minmax(10rem,1.2fr) minmax(12rem,2fr) repeat(3,minmax(7rem,1fr)); gap: .65rem; }
+.registerFilters label { min-width: 0; margin: 0; font-size: .875rem; }
+.registerFilters :is(input,select) { width: 100%; margin-top: .25rem; }
+.actionRegisterTable { min-width: 56rem; width: 100%; margin: 0; font-size: .86rem; }
+.actionRegisterTable :is(th,td) { padding: .5rem; vertical-align: top; overflow-wrap: anywhere; }
+.actionRegisterTable th button, .registerActionLink { padding: .15rem; text-align: left; font: inherit; font-weight: 700; color: inherit; background: none; border: 0; box-shadow: none; }
+.actionRegisterTable th button { color: inherit; }
+.actionRegisterTable th[aria-sort="ascending"] button::after { content: " ↑"; }
+.actionRegisterTable th[aria-sort="descending"] button::after { content: " ↓"; }
+.actionRegisterTable .registerActionLink { color: #12579b; text-decoration: underline; }
+.actionRegisterTable td:nth-child(3) { width: 25%; min-width: 12rem; }
+.actionRegisterTable td:nth-child(9) { white-space: nowrap; }
+.registerPagination { display: flex; justify-content: center; align-items: center; gap: 1rem; padding-block: .6rem; }
+#actionRegisterDetail { border: 1px solid #b5c8d6; border-radius: .8rem; padding: 1.15rem; width: min(58rem, calc(100% - 2rem)); max-height: 88vh; overflow: auto; color: inherit; }
+#actionRegisterDetail::backdrop { background: rgb(15 33 52 / 56%); }
+.registerDetailGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+.registerDetailGrid div { padding: .65rem; background: #f4f8fb; border-radius: .4rem; overflow-wrap: anywhere; }
+.registerDetailGrid dt { font-weight: 700; margin-bottom: .3rem; }
+.registerDetailGrid dd { margin: 0; white-space: pre-wrap; }
+.registerTracking { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #ccdbe5; }
+.registerTracking > label { display: flex; align-items: center; gap: .5rem; margin-block: .85rem; }
+.registerTracking > label input { width: auto; }
+@media (max-width: 940px) {
+  .registerFilters { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 580px) {
+  .registerFilters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .registerDetailGrid { grid-template-columns: 1fr; }
+}
+
+.actionRegisterTable td:first-child { min-width: 7.2rem; }
+.registerPagination button { padding: .3rem .65rem; }

@@ -26,12 +26,12 @@ const fields = {
   auditedUntil:"reportAuditedUntil",
   registrationNumber:"reportRegistrationNumber",
 };
-const names = ["Priorité", "Référence", "Action attendue", "Supprimer la ligne"];
 
 export function bindReportWorkspace({root, onTab, status, storage}) {
   const get = id => root.querySelector("#" + id);
   const tabs = [...root.querySelectorAll('[role="tab"]')];
-  const actions = get("reportActionRows");
+  let legacyRows = [];
+  let pendingLegacy = false;
   const coverage = get("reportCoverageFields");
   const content = root.querySelector(".reportWorkspace");
   const coverageFields = [...coverage.querySelectorAll("[name]")];
@@ -67,7 +67,7 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
     return {
       ...Object.fromEntries(Object.entries(fields).map(([name,id])=>[name,get(id).value])),
       coverage:Object.fromEntries(coverageFields.map(field=>[field.name,field.type==="checkbox" ? field.checked : field.value])),
-      rows:[...actions.rows].map(row=>Object.fromEntries([...row.querySelectorAll("[name]")].map(field=>[field.name,field.value]))),
+      rows:legacyRows,
     };
   }
 
@@ -76,42 +76,6 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
     get("reportDraftIndicator").textContent = now === committed ? "Les données correspondent à la version de travail chargée."
       : now === baseline ? "Brouillon enregistré sur cet appareil. Génère une version pour l’inscrire dans DIAM."
       : "Saisie en cours. Enregistre le brouillon ou génère une version dans DIAM.";
-    get("reportActionsEmpty").hidden = actions.rows.length > 0;
-  }
-
-  function addRow({priority="P1", reference="", action=""} = {}, focus = false) {
-    const document = root.ownerDocument;
-    const row = actions.insertRow();
-    const tier = document.createElement("select");
-    for (const value of ["P0","P1","P2"]) tier.add(new Option(value, value));
-    tier.name = "priority";
-    tier.value = priority;
-    const ref = document.createElement("input");
-    ref.type = "text";
-    ref.name = "reference";
-    ref.maxLength = 80;
-    ref.value = reference;
-    const text = document.createElement("textarea");
-    text.name = "action";
-    text.rows = 2;
-    text.maxLength = 1400;
-    text.value = action;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "secondary";
-    remove.textContent = "Supprimer";
-    remove.onclick = () => {
-      const destination = row.nextElementSibling?.querySelector("select") ||
-        row.previousElementSibling?.querySelector("select") || get("reportAddAction");
-      row.remove();
-      renderStates();
-      destination.focus();
-    };
-    [tier,ref,text,remove].forEach((field,i)=>{
-      field.setAttribute("aria-label",names[i]);
-      row.insertCell().append(field);
-    });
-    if (focus) ref.focus();
   }
 
   function populate(data = {}) {
@@ -122,8 +86,7 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
       else input.value = value || "";
     }
     for (const input of root.querySelectorAll('input[type="date"]')) synchronizeDate(input);
-    actions.replaceChildren();
-    for (const row of data.rows || []) addRow(row);
+    legacyRows = data.rows || [];
   }
 
   function start(missionId, actor) {
@@ -133,6 +96,7 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
     populate();
     baseline = committed = JSON.stringify(snapshot());
     populated = false;
+    pendingLegacy = false;
     renderStates();
     activate("reportTabMethod");
   }
@@ -146,7 +110,9 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
     try {
       const saved = key && storage.getItem(key);
       if (saved) {
-        populate(JSON.parse(saved));
+        const draft = JSON.parse(saved);
+        pendingLegacy = JSON.stringify(draft.rows || []) !== JSON.stringify(legacyRows);
+        populate(draft);
         baseline = JSON.stringify(snapshot());
       }
     } catch {
@@ -169,6 +135,7 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
   }
 
   function generated(saved) {
+    pendingLegacy = false;
     committed = JSON.stringify(saved);
     if (JSON.stringify(snapshot()) === committed) {
       baseline = committed;
@@ -222,8 +189,7 @@ export function bindReportWorkspace({root, onTab, status, storage}) {
     if (event.target.type === "date") synchronizeDate(event.target);
     renderStates();
   });
-  get("reportAddAction").onclick = () => {addRow(undefined,true);renderStates();};
   for (const button of root.querySelectorAll("[data-report-save]")) button.onclick = save;
 
-  return { activate,start,hydrate,snapshot,generated,proposals };
+  return { activate,start,hydrate,snapshot,generated,proposals, hasPendingLegacy:()=>pendingLegacy };
 }

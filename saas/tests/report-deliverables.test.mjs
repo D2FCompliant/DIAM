@@ -23,7 +23,7 @@ test("the action workbook consolidates identical actions and retains their links
   const bytes = actionPlanWorkbook(dossier);
   assert.deepEqual([...bytes.slice(0,4)],[0x50,0x4b,3,4]);
   const archive = new TextDecoder().decode(bytes);
-  assert.match(archive,/<autoFilter ref="A1:S2"\/>/);
+  assert.match(archive,/<autoFilter ref="A1:X2"\/>/);
   assert.match(archive,/topLeftCell="A2"/);
 });
 

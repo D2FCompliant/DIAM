@@ -45,19 +45,22 @@ const columns = [
   ["evidence","Preuves à transmettre",36],["criteria","Critères d’acceptation",34],["owner","Responsable",23],
   ["deadline","Échéance",15],["reply","Réponse de l’audité",32],["status","Avancement",18],
   ["countertest","Résultat du contre-test",30],["closure","Décision de clôture",32],
-  ["responsible","Action à la charge de",21],["priority_review","Validation de la priorité",22]
+  ["responsible","Action à la charge de",21],["priority_review","Validation de la priorité",22],
+  ["title","Intitulé",32],["requirement","Exigence",34],["received","Preuves reçues",36],
+  ["coverage","Couverture probatoire",24],["updated_at","Dernière mise à jour",24]
 ];
 
 const englishHeaders = [
   "Action ID","DGFiP / CYB / CDV","Auditee requirement references","Finding","Audit criteria","Finding description",
   "Finding severity","Priority","Corrective action","Evidence required","Acceptance criteria","Owner","Due date",
-  "Auditee response","Status","Retest result","Closure decision","Action assigned to","Priority approval"
+  "Auditee response","Status","Retest result","Closure decision","Action assigned to","Priority approval",
+  "Title","Requirement","Evidence received","Evidence coverage","Last updated"
 ];
 
-const translatable = new Set(["description","action","evidence","criteria","reply","status","responsible","priority_review","countertest","closure","qualification","priority"]);
+const translatable = new Set(["description","action","evidence","criteria","reply","status","responsible","priority_review","countertest","closure","qualification","priority","title","requirement","coverage"]);
 
 export function actionPlanTranslationStrings(out) {
-  return [...new Set(consolidatedActions(out).flatMap(row=>[...translatable].map(key=>row[key]).filter(Boolean)))];
+  return [...new Set(consolidatedActions(out).map(item=>({...item,status:item.progress || item.status})).flatMap(row=>[...translatable].map(key=>row[key]).filter(Boolean)))];
 }
 
 export function actionPlanWorkbook(out, { language = "fr", translations = {} } = {}) {
@@ -66,7 +69,7 @@ export function actionPlanWorkbook(out, { language = "fr", translations = {} } =
     throw Error("Le plan d’actions anglais contient des champs dont la traduction est manquante.");
   }
   const rows = [english ? englishHeaders : columns.map(([,title])=>title),
-    ...consolidatedActions(out).map(row=>columns.map(([key])=>english && translatable.has(key) && row[key] ? translations[row[key]] ?? row[key] : row[key]))];
+    ...consolidatedActions(out).map(item=>({...item,status:item.progress || item.status})).map(row=>columns.map(([key])=>english && translatable.has(key) && row[key] ? translations[row[key]] ?? row[key] : row[key]))];
   const sheetRows = rows.map((row,index)=>`<row r="${index+1}">${row.map((value,column)=>`<c r="${String.fromCharCode(65+column)}${index+1}" t="inlineStr" s="${index ? 1 : 2}"><is><t xml:space="preserve">${xml(value)}</t></is></c>`).join("")}</row>`).join("");
   return zip({
     "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',

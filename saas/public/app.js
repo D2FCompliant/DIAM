@@ -1,3 +1,4 @@
+import {bindActionRegister} from "./action-register-ui.mjs";
 import {bindReportWorkspace, serializePriorities} from "./report-workspace.mjs";
 import {coverageSummary} from "./audit-coverage.mjs";
 import { bindConsolidation } from "./control-consolidation.mjs";
@@ -78,6 +79,7 @@ import { structuredReportHtml, standaloneReport } from "./report-template.mjs";
 import { bindLifecycle, downloadFile } from "./lifecycle-ui.mjs";
 let lastReport = null;
 let reportWorkspace;
+let actionRegister;
 let reportExportBusy = false;
 let lastReportPreview;
 let missionEpoch = 0;
@@ -91,10 +93,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.23.0",
+  version: "1.24.0",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.23.0",
+  buildCommit: "local-v1.24.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 
@@ -265,11 +267,21 @@ async function init() {
 }
 
 function bindEvents() {
+  actionRegister = bindActionRegister({
+    root:$("reportPlanActions"), api, mission:()=>state.missionId, proofUrl:proofContentUrl,
+    draftRows:()=>reportWorkspace?.hasPendingLegacy(),
+    control:async id=>{
+      if (!state.chain.some(row=>row.question_id===id)) await loadChain();
+      const index = state.chain.findIndex(row=>row.question_id===id);
+      if (index < 0) return setStatus("Contrôle absent de la grille actuelle.","error","reportStatus");
+      if (showTab("detail") !== false) selectQuestion(index);
+    }
+  });
   reportWorkspace = bindReportWorkspace({root:$("reportCard"), storage:globalThis.localStorage,
     status:(text,type)=>setStatus(text,type,"reportStatus"),
     onTab:id=>{
       if (id === "reportTabDocuments") renderReportPreview();
-      if (id === "reportTabActions") renderConsolidatedPlan();
+      if (id === "reportTabActions") actionRegister.load();
     }});
   $("reportExportType").onchange = () => { renderExportOptions(); renderReportPreview(); };
   $("reportExportLanguage").onchange = renderExportOptions;
@@ -1917,10 +1929,6 @@ function renderReportDocuments() {
     : "Ce PDF est validé pour ce destinataire.";
   const isPA = control?.reference === "DGFiP-RAPPORT";
   $("interimReportDetails").hidden = !isPA;
-  $("reportActionEditor").hidden = !isPA;
-  $("reportAddAction").hidden = !isPA;
-  $("reportActionScope").textContent = isPA ? "Les actions du brouillon seront reprises lors de la génération."
-    : "Les actions sont issues des constats et leur suivi se fait dans les contrôles.";
   for (const button of $("reportCard").querySelectorAll("[data-report-save]")) button.hidden = !isPA;
   reportWorkspace.start(state.missionId, state.actor);
   const coverageAlert = $("reportCoverageAlert");
@@ -2008,9 +2016,10 @@ async function startLocalReportTranslator(language,status) {
 function reportTranslationLiterals(report) {
   return [
       report.client?.name, report.preparation?.letter?.lead_auditor, report.preparation?.default_auditor,
-      report.mission.referential_version,
+      report.mission?.referential_version,
       ...(report.chain || []).flatMap(row=>[row.auditeur_constat,row.source]),
       ...(report.evidences || []).map(item=>item.original_name),
+      ...(report.action_register || []).flatMap(row=>[row.owner,row.source,...row.proofs.map(item=>item.original_name)]),
       ...(report.documents || []).map(item=>item.original_name)
     ].filter(value=>typeof value==="string" && value.trim().length>=3).map(value=>value.trim());
 }
@@ -2148,7 +2157,7 @@ async function generateReport() {
   setStatus("Génération d’une nouvelle version…", "info", "reportStatus");
   const snapshot = reportWorkspace.snapshot();
   const { rows, ...details } = snapshot;
-  details.actionPlan = serializePriorities(rows);
+  if (reportWorkspace.hasPendingLegacy()) details.actionPlan = serializePriorities(rows);
   if (signatureControl()?.reference === "DGFiP-RAPPORT") readInterimDetails(details);
   const out = await api("/api/reports", {
     method: "POST",
@@ -2181,7 +2190,7 @@ function refreshReportWorkspace() {
   reportWorkspace.proposals(lastReport);
   renderReportDocuments();
   renderReportPreview();
-  renderConsolidatedPlan();
+  if ($("reportTabActions").getAttribute("aria-selected")==="true") actionRegister.load();
 }
 
 function renderExportOptions() {
@@ -2198,7 +2207,7 @@ function renderExportOptions() {
   const attached = (lastReport.report_documents || []).filter(doc=>doc.kind);
   const attachments = [...new Set(attached.map(doc=>doc.kind))];
   select(type,[["audit","Rapport réglementaire"],["technical","Dossier technique"],
-    ...(pa ? [["client","Rapport intermédiaire"],["plan","Plan d’actions"]] : []),
+    ...(pa ? [["client","Rapport intermédiaire"]] : []),["plan","Plan d’actions"],
     ...attachments.map(kind=>[kind,reportDocumentLabels[kind]])],"audit");
   const languages = type.value === "client" ? ["fr",...Object.keys(CLIENT_EDITIONS)] : type.value === "plan" ? ["fr","en"] : type.value === "CLIENT_PDF" ? [clientLanguageOf(lastReport)] : ["fr"];
   select(language,languages.map(code=>[code,languageLabel(code)]),languages.includes(clientLanguageOf(lastReport)) && type.value==="client" ? clientLanguageOf(lastReport) : languages[0]);
@@ -2215,20 +2224,6 @@ function renderReportPreview() {
   if (lastReportPreview?.report === lastReport && lastReportPreview.type === type) return;
   lastReportPreview = {report:lastReport,type};
   $("report").innerHTML = type === "plan" || Object.hasOwn(reportDocumentLabels,type) ? "" : reportHtml(lastReport,type);
-}
-
-async function renderConsolidatedPlan() {
-  const report = lastReport;
-  if ($("reportTabActions").getAttribute("aria-selected") !== "true") return;
-  $("reportConsolidated").hidden = $("reportConsolidatedHeading").hidden = !report;
-  if (!report) return;
-  const {consolidatedActions} = await import("./report-actions.mjs");
-  if (lastReport !== report) return;
-  const rows = consolidatedActions(report);
-  $("reportConsolidated").innerHTML = rows.length
-    ? `<table><caption class="muted">${escapeHtml(report.report.report_number)}</caption><thead><tr><th scope="col">Priorité</th><th scope="col">Référence</th><th scope="col">Action attendue</th></tr></thead><tbody>${rows.map(row=>
-      `<tr><td>${escapeHtml(row.priority)}</td><td>${escapeHtml(row.reference)}</td><td>${escapeHtml(row.action)}</td></tr>`).join("")}</tbody></table>`
-    : "<p>Aucune action consolidée pour cette version.</p>";
 }
 
 async function exportSelectedReport() {

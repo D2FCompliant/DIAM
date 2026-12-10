@@ -1,64 +1,139 @@
-import {actionAcceptance,actionPriority} from "./report-action-criteria.mjs";
-import {coverageAction} from "./audit-coverage.mjs";
+import {actionAcceptance} from "./report-action-criteria.mjs";
+import {coverageAction, coverageSummary} from "./audit-coverage.mjs";
+import {reportEvidenceIndex} from "./report-evidence.mjs";
+
 const clean = value => String(value ?? "").trim();
+const normalized = value => clean(value).normalize("NFC").replace(/\s+/g, " ");
+export const priorityRank = value => /^P[012]\b/.test(value || "") ? Number(value[1]) : 3;
 export const distinct = values => [...new Set(values.map(clean).filter(Boolean))];
+const combine = values => distinct(values.flat()).join("\n");
+const finished = new Set(["COMPLIANT","PASS","NOT_APPLICABLE"]);
 
 export function consolidatedActions(out) {
+  if (Array.isArray(out.action_register)) return out.action_register;
   const controls = out.chain || [];
-  const rows = new Map();
-  const add = ({action, id, reference, control = {}, ...fields}) => {
-    if (!clean(action)) return;
-    const responsible = fields.responsible || "Éditeur";
-    const key = responsible + "\n" + clean(action).normalize("NFC").replace(/\s+/g, " ");
-    const contributions = {
-      id, reference, source: control.source, req: control.req_references,
-      finding: control.constat, description: control.consolidated_analysis?.observation || control.synthese_constat,
-      qualification: control.qualification_ecart, action,
-      evidence: control.consolidated_analysis?.expected_evidence || control.preuves_attendues,
-      criteria: control.consolidated_analysis?.closure_criteria,
-      responsible, status: control.statut_constat || "À examiner",
-      reply: control.reponse_client, closure: control.commentaire_cloture, ...Object.fromEntries(Object.entries(fields).filter(([,value])=>clean(value)))
-    };
-    const entry = rows.get(key) || {};
-    for (const [field, value] of Object.entries(contributions)) {
-      entry[field] = distinct([...(entry[field] || []), ...[value].flat()]);
-    }
-    rows.set(key, entry);
+  const byReference = new Map(controls.map(row => [row.reference,row]));
+  const resolve = reportEvidenceIndex(out.evidences);
+  const rows = [];
+  const evidenceFor = (control, ids) => [...new Map(
+    [...(control?.preuves || []), ...ids.map(resolve).filter(Boolean)].map(proof => [proof.id,proof])
+  ).values()];
+  const add = (id, control = {}, fields = {}) => {
+    const review = control.consolidated_analysis || {};
+    const action = fields.action || review.recommendation || control.recommandation || undefined;
+    if (!clean(action) && !control.constat) return;
+    const questionIds = distinct([control.question_id]);
+    const controlLinks = questionIds.map(id=>({id,label:control.reference}));
+    const reviews = (out.finding_reviews || []).filter(event => control.constat_id && event.object_id === control.constat_id);
+    const replies = (out.client_replies || []).filter(reply => control.constat_id && reply.finding_id === control.constat_id);
+    const proofs = evidenceFor(control, [...(fields.evidenceIds || []),...replies.map(reply=>reply.evidence_id),
+      ...reviews.flatMap(review=>(review.details?.evidence || []).map(proof=>proof.id))]);
+    const history = (out.audit_history || []).filter(event => event.object_id && [control.constat_id,control.question_id].includes(event.object_id));
+    rows.push({
+      id, title: control.question || fields.title || action, reference:control.reference, req:combine([control.req_references || []]),
+      finding:control.constat, questionIds, controlLinks, source:control.source, requirement:control.attendu_dgfip,
+      description:review.observation || control.synthese_constat, qualification:control.qualification_ecart,
+      action, evidence:review.expected_evidence || control.preuves_attendues, criteria:review.closure_criteria,
+      status:control.statut_constat, reply:combine([control.reponse_client,...replies.map(reply => reply.french_translation || reply.message)]),
+      closure:control.commentaire_cloture === "Traitement saisi par l'auditeur" ? "" : control.commentaire_cloture,
+      countertest:combine(reviews.map(event => combine([event.details?.outcome,event.details?.observation || event.details?.summary]))),
+      updated_at:[control.finding_updated_at,...history.map(event=>event.created_at),...reviews.map(event=>event.created_at)]
+        .filter(Boolean).sort().at(-1),
+      responsible:control.reference === "DGFiP-RAPPORT" ? "À répartir entre l’audité et D2F" : "Audité",
+      ...fields, proofs, history:[...history,...reviews].filter((event,index,events)=>events.findIndex(item=>item.id===event.id)===index)
+    });
   };
+
   const coverage = coverageAction(out.interim);
-  if (coverage) add(coverage);
-  for (const [index, row] of (out.interim?.action_plan || []).entries()) {
-    const control = controls.find(item => item.reference === row.reference);
-    add({...row, control, id: `PLAN-${index + 1}`});
-  }
+  if (coverage) add(coverage.id, undefined, {...coverage, title:"Période auditée et représentativité des preuves",
+    source:coverage.reference, description:coverageSummary(out.interim),responsible:"D2F",updated_at:out.generated_at});
+
   for (const control of controls) {
-    const context = {reference: control.reference, control};
-    for (const registered of control.registered_actions || []) {
-      add({...context, ...registered, id: registered.number, deadline: registered.due_date,
-        countertest: registered.verification_comment});
+    const registered = control.registered_actions || [];
+    for (const action of registered) {
+      add(action.number,control,{action:action.action, priority:action.priority, owner:action.owner || undefined,
+        deadline:action.due_date, status:action.status, countertest:action.verification_comment, updated_at:action.updated_at || control.finding_updated_at});
     }
-    if (!control.registered_actions?.length && !["CLOSED", "RESOLVED"].includes(control.statut_constat)) {
-      add({...context, id: control.constat ? `${control.constat}/1` : `${control.reference}/1`,
-        action: control.consolidated_analysis?.recommendation || control.recommandation,
-        status: control.statut_constat});
-    }
+    if (!registered.length && control.constat) add(`${control.constat}/1`, control);
   }
-  for (const [kind, matrix] of [["cyber",out.cyber],["lifecycle",out.lifecycle]]) {
+
+  for (const [kind,matrix] of [["cyber",out.cyber],["lifecycle",out.lifecycle]]) {
     for (const test of matrix?.assessment?.tests || []) {
-      if (["COMPLIANT","PASS","NOT_APPLICABLE"].includes(test.effective)) continue;
-      if (!test.recommendation && !test.follow_up) continue;
-      const explicit = [...String(test.references || "").matchAll(/DGFiP-(?:[A-Z]+[0-9]*|[0-9]+)(?:\.[0-9]+)?/g)].map(match=>match[0]);
-      const references = kind === "cyber" ? distinct([...explicit,test.control]) : ["DGFiP-3.9"];
-      const control = controls.find(item=>item.reference === (test.control || references[0]));
-      add({id:test.id,reference:[...references,test.id],control,action:test.recommendation || test.follow_up,
-        source:test.source || control?.source,description:test.observed,criteria:actionAcceptance(test,kind),priority:actionPriority(test,control,kind),
-        evidence:test.expected,owner:/à désigner|rôle proposé/i.test(test.owner || "") ? "" : test.owner,
-        deadline:/^\d{4}-\d{2}-\d{2}$/.test(test.due_date || "") ? test.due_date : ""});
+      if (finished.has(test.effective) || (!test.recommendation && !test.follow_up && !(test.id === "REJ-6" && test.observed))) continue;
+      const explicit = String(test.references || "").match(/DGFiP-(?:[A-Z]+[0-9]*|[0-9]+)(?:\.[0-9]+)?/g) || [];
+      const references = kind === "cyber" ? distinct([test.control,...explicit]) : ["DGFiP-3.9"];
+      // The invoice-uniqueness rejection scenario tests the duplicate checks of DGFiP-3.5.
+      if (kind === "lifecycle" && test.id === "REJ-6") references.unshift("DGFiP-3.5");
+      const control = byReference.get(references[0]);
+      const existing = test.id === "REJ-6" && rows.find(row => row.reference === "DGFiP-3.5");
+      if (existing) {
+        existing.title = "Contrôles d’unicité de la facture";
+        const lifecycleControl = byReference.get("DGFiP-3.9");
+        if (lifecycleControl?.question_id) existing.controlLinks.push({id:lifecycleControl.question_id,label:lifecycleControl.reference});
+        if (test.priority) existing.priority ||= test.priority;
+        existing.reference = combine([existing.reference,"DGFiP-3.9",test.id]);
+        existing.description = combine([existing.description,test.observed]);
+        existing.criteria = combine([existing.criteria,actionAcceptance(test,kind)]);
+        existing.countertest = combine([existing.countertest,test.countertest_result]);
+        existing.follow_up = test.recommendation || test.follow_up;
+        existing.proofs = evidenceFor({preuves:existing.proofs},test.evidence_ids || []);
+        existing.updated_at = [existing.updated_at,matrix.evidence?.uploaded_at].filter(Boolean).sort().at(-1);
+        continue;
+      }
+      add(test.id,control,{reference:combine([...references,test.id]), title:test.title,
+        action:test.recommendation || test.follow_up, source:test.source || control?.source,
+        description:test.observed, criteria:actionAcceptance(test,kind), priority:test.priority,
+        status:test.effective, evidence:test.expected, evidenceIds:test.evidence_ids,
+        owner:/à désigner|rôle proposé/i.test(test.owner || "") ? undefined : test.owner || undefined,
+        deadline:/^\d{4}-\d{2}-\d{2}$/.test(test.due_date || "") ? test.due_date : undefined,
+        updated_at:matrix.evidence?.uploaded_at});
     }
   }
-  return [...rows.values()].map(row => ({
-    ...Object.fromEntries(Object.entries(row).map(([field, values])=>[field, values.join("\n")])),
-    priority: (row.priority || []).sort().join("\n") || "À arbitrer",
-    priority_review: row.priority?.length ? "À confirmer par l’auditeur" : "Priorité à décider"
-  })).sort((a,b)=>(a.priority || "Z").localeCompare(b.priority || "Z"));
+
+  for (const [index, legacy] of (out.interim?.action_plan || []).entries()) {
+    const candidates = rows.filter(row => row.reference?.split("\n").includes(legacy.reference));
+    const origin = candidates.filter(row=>row.finding && row.title === byReference.get(legacy.reference)?.question);
+    const match = candidates.find(row => normalized(row.action) === normalized(legacy.action)) ||
+      (origin.length === 1 ? origin[0] : candidates.length === 1 && candidates[0].finding ? candidates[0] : null);
+    if (match) {
+      match.priority ||= legacy.priority;
+      if (normalized(match.action) !== normalized(legacy.action)) match.previous_wording = combine([match.previous_wording,legacy.action]);
+    } else add(`PLAN-${index + 1}`,byReference.get(legacy.reference),{...legacy,updated_at:out.generated_at});
+  }
+
+  // Explicitly registered actions retain their identities even if their wording happens to match.
+  const deduplicated = new Map();
+  for (const row of rows) {
+    const generated = row.id === `${row.finding}/1`;
+    const key = generated && row.action ? `${row.responsible}: ${normalized(row.action)}` : row.id;
+    const prior = deduplicated.get(key);
+    if (!prior) { deduplicated.set(key,row); continue; }
+    for (const field of ["reference","req","finding","source","requirement","description","evidence","criteria","reply","closure","countertest","previous_wording"]) {
+      prior[field] = combine([prior[field],row[field]]);
+    }
+    prior.priority ||= row.priority;
+    prior.questionIds = distinct([...prior.questionIds,...row.questionIds]);
+    prior.controlLinks.push(...row.controlLinks);
+    prior.proofs = evidenceFor({preuves:[...prior.proofs,...row.proofs]},[]);
+    prior.history.push(...row.history);
+    prior.updated_at = [prior.updated_at,row.updated_at].filter(Boolean).sort().at(-1);
+  }
+
+  return [...deduplicated.values()].map(row => {
+    const revisions = (out.action_events || []).filter(event => event.details?.action_id === row.id);
+    const latest = revisions.at(-1);
+    const confirmedPriority = revisions.findLast(event=>Object.hasOwn(event.details,"priority"));
+    const priority = confirmedPriority?.details.priority ?? row.priority;
+    return {
+      ...row, ...(latest?.details.fields || {}), priority:priority || "À arbitrer",
+      priority_review: confirmedPriority?.details.priority ? "Priorité validée par l’auditeur"
+        : priority ? "À confirmer par l’auditeur" : "Priorité à décider",
+      received: row.proofs.map(proof=>[proof.number,proof.original_name].filter(Boolean).join(" · ")).join("\n"),
+      coverage: row.id === "COUVERTURE-01" ? "Représentativité non démontrée"
+        : row.proofs.length ? `${row.proofs.length} pièce(s) rattachée(s) · suffisance à qualifier` : "Aucune pièce rattachée",
+      updated_at: latest?.created_at || row.updated_at,
+      revision: latest?.id || "",
+      history:[...row.history,...revisions].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))
+    };
+  }).sort((a,b)=>priorityRank(a.priority)-priorityRank(b.priority) || a.id.localeCompare(b.id));
 }

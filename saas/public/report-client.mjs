@@ -66,7 +66,7 @@ export function clientReportHtml(out) {
       ["Responsable de l’audit",letter.lead_auditor]
     ])],
     ["summary","Synthèse exécutive et priorités",p(out.result?.opinion) + p(out.result?.reason) + (coverageSummary(interim) ? p(coverageSummary(interim)) : "") +
-      table(["Priorité","Contrôles","Action attendue"],actions.filter(row=> /^P0/.test(row.priority)).map(row=>[row.priority,row.reference,row.action]))],
+      table(["Action","Priorité","Contrôles"],actions.filter(row=> /^P0/.test(row.priority)).map(row=>[row.id,row.priority,row.reference]))],
     ["controls","Résultats des exigences",chain.map(row=>{
       const review = row.consolidated_analysis || {};
       const details = [
@@ -78,7 +78,7 @@ export function clientReportHtml(out) {
         ["Qualification de l’écart",label(row.qualification_ecart ?? (row.constat ? row.qualification_retenue : ""))],
         ["Constat et état de traitement",join([row.constat,row.statut_constat && label(row.statut_constat)])],
         ["Couverture probatoire",review.coverage || (row.evidence_ids?.length?"Pièces rattachées · niveau à qualifier":"Aucune pièce rattachée")],
-        ["Recommandation",review.recommendation || row.recommandation || row.actions_correctives],
+        ["Actions associées",actions.filter(action=>action.reference?.split("\n").includes(row.reference)).map(action=>action.id).join(" · ")],
         ["Preuves complémentaires attendues",review.expected_evidence || row.preuves_attendues],
         ["Conditions de clôture",review.closure_criteria],["Décision de clôture",row.commentaire_cloture === "Traitement saisi par l'auditeur" ? "" : row.commentaire_cloture],
         ["Preuves référencées",row.preuves?.length ? proofNames(row.preuves) : row.preuves_associees || proofRefs(row.evidence_ids)]

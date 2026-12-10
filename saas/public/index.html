@@ -688,21 +688,34 @@
             </section>
           </section>
           <section id="reportPlanActions" class="reportPanel" role="tabpanel" aria-labelledby="reportTabActions" hidden>
-            <div class="reportSectionHeader">
-              <div><h3>Actions prioritaires</h3><p id="reportActionScope" class="muted">Les actions enregistrées dans le brouillon seront reprises lors de la génération.</p></div>
-              <div class="reportActions">
-                <button id="reportAddAction" class="secondary" type="button">Ajouter une action</button>
-                <button class="secondary" type="button" data-report-save>Enregistrer le brouillon</button>
+            <div class="registerToolbar">
+              <div class="reportSectionHeader">
+                <div><h3>Registre des actions d’audit</h3><p id="actionRegisterStatus" role="status" class="muted"></p></div>
+              <div class="registerPagination">
+              <button id="actionRegisterPrevious" type="button" class="secondary">Précédente</button>
+              <p id="actionRegisterPage" aria-live="polite"></p>
+              <button id="actionRegisterNext" type="button" class="secondary">Suivante</button>
+            </div>
+                <button type="button" id="actionRegisterReload" class="secondary">Actualiser</button>
+              </div>
+              <div class="registerFilters">
+                <label>Version<select id="actionRegisterVersion"><option value="">Registre actuel</option></select></label>
+                <label>Recherche<input type="search" id="actionRegisterSearch" placeholder="Référence, constat, action…"></label>
+                <label>Priorité<select id="actionRegisterPriority"><option value="">Toutes</option></select></label>
+                <label>À la charge de<select id="actionRegisterRole"><option value="">Tous</option></select></label>
+                <label>Avancement<select id="actionRegisterProgress"><option value="">Tous</option></select></label>
               </div>
             </div>
-            <div id="reportActionEditor" class="reportTableScroll" role="region" aria-label="Tableau des actions prioritaires" tabindex="0">
-              <table class="reportActionTable"><thead><tr><th scope="col">Priorité</th><th scope="col">Référence</th><th scope="col">Action attendue</th><th scope="col">Supprimer</th></tr></thead>
-                <tbody id="reportActionRows"></tbody>
+            <div class="reportTableScroll" role="region" aria-label="Actions d’audit" tabindex="0">
+              <table class="actionRegisterTable">
+                <thead id="actionRegisterHeader"></thead>
+                <tbody id="actionRegisterRows"></tbody>
               </table>
-              <p id="reportActionsEmpty" class="muted">Aucune action prioritaire enregistrée.</p>
             </div>
-            <h3 id="reportConsolidatedHeading" hidden>Plan d’actions de la version consultée</h3>
-            <div id="reportConsolidated" class="reportTableScroll" role="region" aria-labelledby="reportConsolidatedHeading" tabindex="0" hidden></div>
+            <dialog id="actionRegisterDetail" aria-labelledby="actionRegisterTitle">
+              <div class="reportSectionHeader"><h3 id="actionRegisterTitle"></h3><button id="actionRegisterClose" type="button" class="secondary">Fermer</button></div>
+              <div id="actionRegisterBody"></div>
+            </dialog>
           </section>
           <section id="reportDocumentsPanel" class="reportPanel" role="tabpanel" aria-labelledby="reportTabDocuments" hidden>
             <div class="reportDocumentToolbar">

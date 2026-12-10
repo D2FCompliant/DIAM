@@ -948,3 +948,7 @@ Les dates inconnues sont laissées vides. Les propositions issues du dossier son
 L’enregistrement du brouillon garde la saisie sur le navigateur pour la mission et le compte actifs.
 La génération crée une version dans DIAM. L’export utilise la version sélectionnée, et les opérations
 de signature et de diffusion restent dans leur onglet dédié. Aucune migration. Support D2F-20261108-C70A7D.
+
+### 1.24.0 — Registre des actions d’audit
+
+L’onglet Plan d’actions réunit les constats, les actions enregistrées et les suites de tests dans un registre filtrable. Le sélecteur permet de consulter le registre actuel ou de relire celui d’un rapport enregistré. Les nouvelles versions de rapport figent le registre utilisé pour les exports XLSX dans les deux langues. Le pilotage confirmé par les auditeurs est journalisé dans les événements d’audit existants. Le traitement et les décisions de clôture restent accessibles depuis les contrôles d’origine.
