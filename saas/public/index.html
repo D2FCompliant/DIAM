@@ -122,8 +122,8 @@
           <label>Référentiels attachés <textarea id="customReferentials" placeholder="Un référentiel par ligne : nom, version, date, source. Exemple : SAE Stratow ; CFN ; GED ; Guide interne D2F ; CR réunion DGFiP..."></textarea></label>
           <label>Contrôles à générer <textarea id="customControlsText" placeholder="Une ligne par contrôle à créer. Exemple : Traçabilité des traitements ; Conservation opposable des preuves ; Réversibilité des données..."></textarea></label>
           <label>Titre mission <input id="missionTitle" value="Audit de conformité PA" /></label>
-          <label>Période auditée — début <input id="auditPeriodStart" type="date" /></label>
-          <label>Période auditée — fin incluse <input id="auditPeriodEnd" type="date" /></label>
+          <label>Période envisagée — début <input id="auditPeriodStart" type="date" /></label>
+          <label>Période envisagée — fin incluse <input id="auditPeriodEnd" type="date" /></label>
           <label>Pays <input id="clientCountry" value="France" /></label>
           <label>Adresse <input id="clientAddress" placeholder="Adresse du siège" /></label>
           <label>Complément d’adresse <input id="clientAddressLine2" placeholder="Bâtiment, étage, complément" /></label>
@@ -517,15 +517,14 @@
         <p>Dépose ici soit des documents propres à la mission ouverte, soit des sources transverses. Les types Qualité, Technique, Sécurité, Dossier DGFiP, Export D2F et Autre sont rattachés à l’audit sélectionné. Les référentiels, textes, CR DGFiP/AIFE et notes D2F sont globaux et applicables à toutes les missions.</p>
         <div class="documentDropZone">
           <h3>Ajouter des pièces</h3><p>Choisis des fichiers ou un ZIP. DIAM conserve le ZIP, extrait ses pièces et repère les fichiers déjà présents par leur empreinte. Après le dépôt, rattache les pièces utiles depuis chaque contrôle.</p>
-          <p class="documentHint">Pour compléter un audit existant : ouvre d’abord la mission, sélectionne un type non transverse, puis dépose le fichier. Pour une source commune à tous les audits : choisis Nouveau référentiel, Nouveau texte, CR réunion ou Note D2F.</p>
-          <div class="quickActions" aria-label="Types de dépôt rapides">
+          <details class="documentTypeShortcuts"><summary>Raccourcis par type de pièce</summary><div class="quickActions" aria-label="Types de dépôt rapides">
             <button class="secondary" data-doc-type="DGFiP_APPLICATION_ACCEPTED" type="button">Dossier DGFiP accepté</button>
             <button class="secondary" data-doc-type="REGULATORY_REFERENCE" type="button">Nouveau référentiel / guide</button>
             <button class="secondary" data-doc-type="REGULATORY_UPDATE" type="button">Nouveau texte / actualité</button>
             <button class="secondary" data-doc-type="DGFIP_MEETING_NOTE" type="button">CR réunion DGFiP/AIFE</button>
             <button class="secondary" data-doc-type="D2F_REFERENCE" type="button">Note / exigence D2F</button>
             <button class="secondary" data-doc-type="OTHER" type="button">Document complémentaire</button>
-          </div>
+          </div></details>
           <div class="grid">
             <label>Type de document
               <select id="auditDocumentType">
@@ -609,139 +608,177 @@
       <section class="card wide" data-panel="lifecycle" hidden>
         <h2>Cycles de vie — DGFiP-3.9</h2>
         <p>Les observations et pièces doivent provenir des tests effectués. Les modèles vierges ne constituent pas des preuves de conformité.</p>
-        <div class="actions"><button id="saveLifecycle">Enregistrer une version de la matrice</button><button id="exportLifecycle">Exporter la matrice JSON</button></div>
-        <label>Importer une matrice de cette mission<input type="file" id="importLifecycle" accept=".json,application/json"></label>
+        <div class="workflowBar"><button id="saveLifecycle">Enregistrer une version de la matrice</button><button id="exportLifecycle">Exporter la matrice JSON</button>
+        <label>Importer une matrice de cette mission<input type="file" id="importLifecycle" accept=".json,application/json"></label></div>
         <p class="status" id="lifecycleStatus"></p><div id="lifecycleEditor"></div>
       </section>
 
       <section class="card wide" data-panel="cyber" hidden>
         <h2>Cybersécurité : effectivité opérationnelle, résilience et preuves post-production</h2>
         <p>Les 17 domaines de la matrice du rapport D2F Compliant. Une certification ISO/IEC 27001 ne remplace pas la preuve de l’effectivité opérationnelle. Documenter les exclusions et vérifier les références applicables.</p>
-        <div class="actions"><button id="saveCyber">Enregistrer la matrice Cyber</button><button id="exportCyber">Exporter la matrice Cyber</button><button id="openMatrixFindings">Générer les constats à partir des matrices</button></div>
-        <label>Importer une matrice de cette mission<input id="importCyber" type="file" accept=".json,application/json"></label>
+        <div class="workflowBar"><button id="saveCyber">Enregistrer la matrice Cyber</button><button id="exportCyber">Exporter la matrice Cyber</button><button id="openMatrixFindings">Générer les constats à partir des matrices</button>
+        <label>Importer une matrice de cette mission<input id="importCyber" type="file" accept=".json,application/json"></label></div>
         <p id="cyberStatus" class="status"></p><div id="cyberEditor"></div>
       </section>
       <section class="card wide" id="reportCard" data-panel="report" hidden>
-        <h2 id="reportWorkspaceHeading" tabindex="-1">Revue et rapport d’audit</h2>
-        <div class="reportTools reportWorkspace">
-          <section aria-labelledby="reportReviewHeading">
-            <h3 id="reportReviewHeading">Évaluation et preuves</h3>
+        <header class="reportWorkspaceHeader">
+          <div class="reportHeadingRow">
+            <div><h2 id="reportWorkspaceHeading" tabindex="-1">Revue et rapport d’audit</h2><p id="reportMissionContext" class="muted"></p></div>
+            <p id="reportStatus" class="status" role="status"></p>
+          </div>
+          <dl class="reportDashboard" aria-label="État de l’audit">
+            <div><dt>Contrôles entamés</dt><dd id="reportControlsProgress">—</dd></div>
+            <div><dt>Décisions attendues</dt><dd id="reportPendingCount">—</dd></div>
+            <div><dt>Pièces probantes</dt><dd id="reportProofCount">—</dd></div>
+            <div><dt>Version consultée</dt><dd id="reportVersionSummary">—</dd></div>
+          </dl>
+          <nav class="reportTabs" role="tablist" aria-label="Espace de revue">
+            <button id="reportTabMethod" role="tab" type="button" aria-controls="reportMethod" aria-selected="true">Cadrage et méthodologie</button>
+            <button id="reportTabActions" role="tab" type="button" aria-controls="reportPlanActions" aria-selected="false" tabindex="-1">Plan d’actions</button>
+            <button id="reportTabDocuments" role="tab" type="button" aria-controls="reportDocumentsPanel" aria-selected="false" tabindex="-1">Rapports</button>
+            <button id="reportTabValidation" role="tab" type="button" aria-controls="reportValidation" aria-selected="false" tabindex="-1">Validation et diffusion</button>
+          </nav>
+        </header>
+        <div class="reportWorkspace">
+          <section id="reportMethod" class="reportPanel" role="tabpanel" aria-labelledby="reportTabMethod">
+            <div class="reportSectionHeader">
+              <div><h3>Cadrage de la mission</h3><p class="muted">Période envisagée <strong id="reportPlannedPeriod">Non renseignée</strong></p></div>
+              <button class="secondary" type="button" data-report-save>Enregistrer le brouillon</button>
+            </div>
             <div class="reportActions">
               <button id="reportPlan" class="secondary" type="button">Lettre et plan d’audit</button>
               <button id="reportControls" class="secondary" type="button">Contrôles et constats</button>
               <button id="openLifecycleReport" class="secondary" type="button">Cycles de vie</button>
             </div>
-          </section>
-          <section aria-labelledby="reportVersionHeading">
-            <h3 id="reportVersionHeading">Versions du rapport</h3>
-            <div class="reportActions">
-              <button id="generateReport" type="button">Générer une version de travail</button>
-              <button id="loadLastReport" class="secondary" type="button">Relire la dernière version</button>
-            </div>
-            <label>Versions enregistrées <select id="reportVersions" disabled>
-              <option value="">Choisir une version</option>
-            </select></label>
-            <details id="interimReportDetails" hidden>
-              <summary>Plan d’actions et période effectivement auditée</summary>
-              <label>Début de la période effectivement auditée <input id="reportAuditedFrom" type="date"></label>
-              <label>Fin de la période effectivement auditée <input id="reportAuditedUntil" type="date"></label>
-              <label>Numéro d’immatriculation PA <input id="reportRegistrationNumber" type="text" maxlength="80"></label>
-              <fieldset id="reportCoverageFields"><legend>Couverture temporelle et représentativité</legend>
-<label>Date de délivrance du numéro d’immatriculation <input name="registeredOn" type="date"></label>
-<label>Date de notification de la délivrance <input name="notifiedOn" type="date"></label>
-<label>Mise en production effective <input name="liveOn" type="date"></label>
-<label>Début de la période couverte par les preuves <input name="evidenceFrom" type="date"></label>
-<label>Fin de la période couverte par les preuves <input name="evidenceUntil" type="date"></label>
-<label>Dates des transactions sélectionnées <textarea name="transactionDates" rows="2" maxlength="12000"></textarea></label>
-<label>Volumes (catégorie | total | échantillon, une ligne par catégorie) <textarea name="volumesText" rows="2" maxlength="12000"></textarea></label>
-<label>Méthode de sélection <textarea name="selection" rows="2" maxlength="12000"></textarea></label>
-<label>Couverture fonctionnelle <textarea name="functionalScope" rows="2" maxlength="12000"></textarea></label>
-<label>Versions applicatives examinées <textarea name="versions" rows="2" maxlength="12000"></textarea></label>
-<label>Changements significatifs ou absence documentée <textarea name="changes" rows="2" maxlength="12000"></textarea></label>
-<label>Justification de la représentativité <textarea name="justification" rows="2" maxlength="12000"></textarea></label>
-<label><input name="ruleConfirmed" type="checkbox"> Applicabilité confirmée de l’article 41 septies A, II, 1° de l’annexe IV du CGI</label>
-<label><input name="representative" type="checkbox"> Suffisance et représentativité validées par l’auditeur</label>
-</fieldset>
-              <label>Actions prioritaires
-                <textarea id="reportActionPlan" rows="7" maxlength="32000" aria-describedby="reportActionPlanHelp"></textarea>
-              </label>
-              <p id="reportActionPlanHelp">Une action par ligne au format P0 | Référence | Action attendue. Priorités disponibles P0, P1 et P2. Génère une nouvelle version pour enregistrer ces éléments.</p>
-            </details>
-            <p class="status" id="reportCoverageAlert" role="status"></p>
-            <p class="status" id="reportStatus" role="status"></p>
-          </section>
-          <section id="reportArtifacts" aria-labelledby="reportArtifactsHeading" hidden>
-            <h3 id="reportArtifactsHeading">Documents de la version consultée</h3>
-            <div class="reportActions" role="group" aria-label="Document affiché">
-              <button id="showAuditReport" class="secondary" type="button" aria-pressed="true">Rapport réglementaire</button>
-              <button id="showClientReport" class="secondary" type="button" aria-pressed="false">Rapport intermédiaire</button>
-              <button id="showTechnicalDossier" class="secondary" type="button" aria-pressed="false">Dossier technique</button>
-            </div>
-            <div class="reportActions">
-              <button id="printReport" class="secondary" type="button">Exporter le rapport en PDF</button>
-              <button id="printClientReport" class="secondary" type="button">Exporter le rapport intermédiaire en PDF</button>
-              <button id="downloadActionPlan" class="secondary" type="button">Exporter le plan d’actions XLSX</button>
-              <button id="downloadActionPlanEnglish" class="secondary" type="button">Exporter le projet de plan d’actions XLSX en anglais</button>
-              <button id="printTechnical" class="secondary" type="button">Exporter le dossier technique en PDF</button>
-            </div>
-            <details>
-              <summary>Téléchargements HTML</summary>
-              <div class="reportActions">
-                <button id="downloadReport" class="secondary" type="button">Télécharger le rapport HTML</button>
-                <button id="downloadTechnical" class="secondary" type="button">Télécharger le dossier technique HTML</button>
+            <section id="interimReportDetails" hidden>
+              <fieldset class="reportFieldset">
+                <legend>Période effectivement auditée</legend>
+                <div class="reportDates">
+                  <label>Début <input id="reportAuditedFrom" type="date"></label>
+                  <label>Fin <input id="reportAuditedUntil" type="date"></label>
+                  <label>Numéro d’immatriculation PA <input id="reportRegistrationNumber" type="text" maxlength="80"></label>
+                </div>
+              </fieldset>
+              <div id="reportSuggestions" class="reportSuggestions" hidden>
+                <h4>Informations proposées à partir du dossier</h4>
+                <ul id="reportSuggestionList"></ul>
               </div>
-            </details>
+              <fieldset id="reportCoverageFields" class="reportFieldset"><legend>Couverture temporelle et représentativité</legend>
+                  <div class="reportDates">
+                    <label>Date de délivrance du numéro d’immatriculation <input name="registeredOn" type="date"></label>
+                    <label>Date de notification de la délivrance <input name="notifiedOn" type="date"></label>
+                    <label>Mise en production effective <input name="liveOn" type="date"></label>
+                    <label>Début de la période couverte par les preuves <input name="evidenceFrom" type="date"></label>
+                    <label>Fin de la période couverte par les preuves <input name="evidenceUntil" type="date"></label>
+                    </div>
+                  <div class="reportMethodFields">
+                    <label>Dates des transactions sélectionnées <textarea name="transactionDates" rows="2" maxlength="12000"></textarea></label>
+                    <label>Volumes (catégorie | total | échantillon, une ligne par catégorie) <textarea name="volumesText" rows="2" maxlength="12000"></textarea></label>
+                    <label>Méthode de sélection <textarea name="selection" rows="2" maxlength="12000"></textarea></label>
+                    <label>Couverture fonctionnelle <textarea name="functionalScope" rows="2" maxlength="12000"></textarea></label>
+                    <label>Versions applicatives examinées <textarea name="versions" rows="2" maxlength="12000"></textarea></label>
+                    <label>Changements significatifs ou absence documentée <textarea name="changes" rows="2" maxlength="12000"></textarea></label>
+                    <label>Justification de la représentativité <textarea name="justification" rows="2" maxlength="12000"></textarea></label>
+                    </div>
+                  <div class="reportChecks">
+                    <label><input name="ruleConfirmed" type="checkbox"> Applicabilité confirmée de l’article 41 septies A, II, 1° de l’annexe IV du CGI</label>
+                    <label><input name="representative" type="checkbox"> Suffisance et représentativité validées par l’auditeur</label>
+                    </div>
+                </fieldset>
+            </section>
           </section>
-          <section id="reportSignatureSection" aria-labelledby="reportSignatureHeading" hidden>
-            <h3 id="reportSignatureHeading">Revue, décision et signature</h3>
-            <p>Pour une certification, la revue et la décision relèvent de personnes habilitées qui n’ont pas réalisé l’évaluation. La signature porte sur le PDF approuvé.</p>
-            <p>Après approbation, signer le PDF avec l’outil de l’organisme. Déposer ensuite le PDF signé et le compte rendu de validation pour la version <strong id="signatureReportNumber"></strong>.</p>
-            <form id="signedReportForm" class="reportDeposit">
-              <label>Rapport signé <input id="signedReportFile" type="file" accept=".pdf,application/pdf" required></label>
-              <button class="secondary" type="submit">Déposer le rapport signé</button>
-            </form>
-            <form id="signatureValidationForm" class="reportDeposit">
-              <label>Compte rendu de validation <input id="signatureValidationFile" type="file" accept=".pdf,application/pdf" required></label>
-              <button class="secondary" type="submit">Déposer le compte rendu</button>
-            </form>
-            <div id="signatureReportDocuments"></div>
-            <p class="muted">La validité de la signature doit être examinée sur le compte rendu.</p>
-            <button id="reportSignatureControl" class="secondary" type="button">Consulter le contrôle DGFiP de signature</button>
-          </section>
-          <section id="clientEditionSection" aria-labelledby="clientEditionHeading" hidden>
-            <h3 id="clientEditionHeading">Édition destinée à l’éditeur PA</h3>
-            <p id="clientEditionLanguage"></p>
-            <p id="clientLocalTranslationDescription">Traduction sur l’appareil, sans facturation ni envoi du rapport à un service tiers.</p>
-            <div class="reportActions">
-              <button id="translateClientEdition" class="secondary" type="button"><span id="clientTranslateLabel">Traduire localement le rapport et ses annexes</span></button>
-              <button id="clientEditionPrint" class="secondary" type="button" hidden>Exporter l’édition client en PDF</button>
+          <section id="reportPlanActions" class="reportPanel" role="tabpanel" aria-labelledby="reportTabActions" hidden>
+            <div class="reportSectionHeader">
+              <div><h3>Actions prioritaires</h3><p id="reportActionScope" class="muted">Les actions enregistrées dans le brouillon seront reprises lors de la génération.</p></div>
+              <div class="reportActions">
+                <button id="reportAddAction" class="secondary" type="button">Ajouter une action</button>
+                <button class="secondary" type="button" data-report-save>Enregistrer le brouillon</button>
+              </div>
             </div>
-            <p id="clientEditionStatus" role="status" class="status"></p>
-            <form id="clientEditionForm" class="reportDeposit">
-              <label>Édition client relue <input id="clientEditionFile" type="file" accept=".pdf,application/pdf" required></label>
-              <button class="secondary" type="submit">Déposer l’édition client</button>
-            </form>
-            <div id="clientReportDocuments"></div>
-          </section>
-          <section id="clientPublication" aria-labelledby="clientPublicationHeading" hidden>
-            <h3 id="clientPublicationHeading" tabindex="-1">Accès sécurisé du client</h3>
-            <p id="clientPublicationStatus" role="status"></p>
-            <form id="clientPublicationForm" class="reportDeposit">
-              <label>Adresse professionnelle du destinataire <input id="clientPublicationEmail" type="email" maxlength="254" required></label>
-              <label>PDF à partager <select id="clientPublicationPdf" required></select></label>
-              <label><input id="clientPublicationApproved" type="checkbox" required> <span id="clientPublicationApprovalLabel">Ce PDF est validé pour ce destinataire.</span></label>
-              <button type="submit">Créer une invitation</button>
-            </form>
-            <div id="clientPublicationDelivery" hidden>
-              <label>Lien à envoyer par courriel <input id="clientInvitationLink" type="url" readonly></label>
-              <a id="clientInvitationEmail">Préparer le courriel</a>
-              <label>Code d’accès à transmettre séparément <input id="clientInvitationCode" readonly></label>
-              <p>Ce code n’est affiché qu’à la création de l’invitation. L’invitation expire après 14 jours.</p>
+            <div id="reportActionEditor" class="reportTableScroll" role="region" aria-label="Tableau des actions prioritaires" tabindex="0">
+              <table class="reportActionTable"><thead><tr><th scope="col">Priorité</th><th scope="col">Référence</th><th scope="col">Action attendue</th><th scope="col">Supprimer</th></tr></thead>
+                <tbody id="reportActionRows"></tbody>
+              </table>
+              <p id="reportActionsEmpty" class="muted">Aucune action prioritaire enregistrée.</p>
             </div>
-            <button id="revokeClientPublication" class="secondary" type="button" hidden>Révoquer l’accès client</button>
+            <h3 id="reportConsolidatedHeading" hidden>Plan d’actions de la version consultée</h3>
+            <div id="reportConsolidated" class="reportTableScroll" role="region" aria-labelledby="reportConsolidatedHeading" tabindex="0" hidden></div>
+          </section>
+          <section id="reportDocumentsPanel" class="reportPanel" role="tabpanel" aria-labelledby="reportTabDocuments" hidden>
+            <div class="reportDocumentToolbar">
+              <div class="reportSectionHeader">
+                <div><h3>Versions du rapport</h3><p id="reportDraftIndicator" class="muted"></p></div>
+                <div class="reportActions">
+                  <button id="loadLastReport" class="secondary" type="button">Relire la dernière version</button>
+                  <button id="generateReport" type="button">Générer une version de travail</button>
+                </div>
+              </div>
+              <div class="reportDocumentOptions">
+                <label>Version <select id="reportVersions" disabled>
+                  <option value="">Choisir une version</option>
+                </select></label>
+                <div id="reportArtifacts" hidden>
+                  <label>Document <select id="reportExportType"></select></label>
+                  <label>Langue <select id="reportExportLanguage"></select></label>
+                  <label>Format <select id="reportExportFormat"></select></label>
+                  <button id="reportExport" type="button">Exporter</button>
+                </div>
+              </div>
+              <p id="reportExportHelp" class="muted"></p>
+              <p id="reportExportStatus" class="status" role="status"></p>
+            </div>
+            <div id="report"></div>
+          </section>
+          <section id="reportValidation" class="reportPanel reportValidation" role="tabpanel" aria-labelledby="reportTabValidation" hidden>
+            <div class="reportSectionHeader"><div><h3>Validation et diffusion</h3><p id="reportValidationContext" class="muted"></p></div></div>
+            <p id="reportCoverageAlert" class="notice danger" role="status" hidden></p>
+            <p id="reportValidationEmpty" class="muted">Génère ou sélectionne une version dans Rapports.</p>
+            <section id="reportSignatureSection" aria-labelledby="reportSignatureHeading" hidden>
+              <h3 id="reportSignatureHeading">Revue, décision et signature</h3>
+              <p>Pour une certification, la revue et la décision relèvent de personnes habilitées qui n’ont pas réalisé l’évaluation. La signature porte sur le PDF approuvé.</p>
+              <p>Après approbation, signer le PDF avec l’outil de l’organisme. Déposer ensuite le PDF signé et le compte rendu de validation pour la version <strong id="signatureReportNumber"></strong>.</p>
+              <form id="signedReportForm" class="reportDeposit">
+                <label>Rapport signé <input id="signedReportFile" type="file" accept=".pdf,application/pdf" required></label>
+                <button class="secondary" type="submit">Déposer le rapport signé</button>
+              </form>
+              <form id="signatureValidationForm" class="reportDeposit">
+                <label>Compte rendu de validation <input id="signatureValidationFile" type="file" accept=".pdf,application/pdf" required></label>
+                <button class="secondary" type="submit">Déposer le compte rendu</button>
+              </form>
+              <div id="signatureReportDocuments"></div>
+              <p class="muted">La validité de la signature doit être examinée sur le compte rendu.</p>
+              <button id="reportSignatureControl" class="secondary" type="button">Consulter le contrôle DGFiP de signature</button>
+            </section>
+            <section id="clientEditionSection" aria-labelledby="clientEditionHeading" hidden>
+              <h3 id="clientEditionHeading">Édition destinée à l’éditeur PA</h3>
+              <p id="clientEditionLanguage"></p>
+              <p id="clientLocalTranslationDescription">Traduction sur l’appareil, sans facturation ni envoi du rapport à un service tiers.</p>
+              <p id="clientEditionStatus" role="status" class="status"></p>
+              <form id="clientEditionForm" class="reportDeposit">
+                <label>Édition client relue <input id="clientEditionFile" type="file" accept=".pdf,application/pdf" required></label>
+                <button class="secondary" type="submit">Déposer l’édition client</button>
+              </form>
+              <div id="clientReportDocuments"></div>
+            </section>
+            <section id="clientPublication" aria-labelledby="clientPublicationHeading" hidden>
+              <h3 id="clientPublicationHeading" tabindex="-1">Accès sécurisé du client</h3>
+              <p id="clientPublicationStatus" role="status"></p>
+              <form id="clientPublicationForm" class="reportDeposit">
+                <label>Adresse professionnelle du destinataire <input id="clientPublicationEmail" type="email" maxlength="254" required></label>
+                <label>PDF à partager <select id="clientPublicationPdf" required></select></label>
+                <label><input id="clientPublicationApproved" type="checkbox" required> <span id="clientPublicationApprovalLabel">Ce PDF est validé pour ce destinataire.</span></label>
+                <button type="submit">Créer une invitation</button>
+              </form>
+              <div id="clientPublicationDelivery" hidden>
+                <label>Lien à envoyer par courriel <input id="clientInvitationLink" type="url" readonly></label>
+                <a id="clientInvitationEmail">Préparer le courriel</a>
+                <label>Code d’accès à transmettre séparément <input id="clientInvitationCode" readonly></label>
+                <p>Ce code n’est affiché qu’à la création de l’invitation. L’invitation expire après 14 jours.</p>
+              </div>
+              <button id="revokeClientPublication" class="secondary" type="button" hidden>Révoquer l’accès client</button>
+            </section>
           </section>
         </div>
-        <div id="report"></div>
       </section>
     </main>
 

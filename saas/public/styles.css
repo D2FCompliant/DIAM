@@ -720,42 +720,161 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
   .controlStep { padding: 12px; }
 }
 
-.reportWorkspace {
+#reportCard { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.reportWorkspaceHeader {
+  position: relative;
+  z-index: 5;
+  padding: 14px 22px 0;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.reportHeadingRow, .reportSectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+.reportHeadingRow h2 { font-size: clamp(19px, 2vw, 25px); margin: 0; }
+.reportHeadingRow p, .reportSectionHeader p { margin: 3px 0 0; }
+.reportHeadingRow .status { max-width: 45%; text-align: right; }
+.reportDashboard {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: 1rem;
-  margin-block: 1rem;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 1px;
+  margin: 10px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--line);
+  overflow: hidden;
 }
-.reportWorkspace > section {
-  padding: 1rem;
-  border: 1px solid #d2e0eb;
-  border-radius: .75rem;
+.reportDashboard > div { background: #f7fafd; padding: 6px 11px; min-width: 0; }
+.reportDashboard dt { font-size: 11px; color: #526579; }
+.reportDashboard dd { margin: 3px 0 0; font-weight: 750; overflow-wrap: anywhere; }
+.reportTabs { display: flex; gap: 4px; overflow: auto; }
+#reportCard .reportTabs button {
+  flex: 0 0 auto;
+  color: #425970;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 8px 12px;
 }
-.reportWorkspace h3 {
-  margin-block: 0 .65rem;
+#reportCard .reportTabs button[aria-selected="true"] {
+  color: #114d86;
+  border-bottom-color: #1464b6;
+  background: #edf5ff;
 }
-.reportActions {
+#reportCard > .reportWorkspace { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 22px 24px; overflow-anchor: none; }
+.reportPanel { padding-top: 14px; }
+#reportDocumentsPanel { padding-top: 0; }
+.reportDocumentToolbar { position: sticky; top: 0; z-index: 3; background: var(--card); padding: 12px 0; border-bottom: 1px solid var(--line); }
+.reportDocumentToolbar > * + * { margin-top: 8px; }
+.reportDocumentToolbar label { min-width: 0; }
+.reportDocumentToolbar button { white-space: normal; }
+.reportPanel > * + * { margin-top: 12px; }
+.reportSectionHeader h3 { margin: 0; }
+.reportActions, .reportChecks {
   display: flex;
   flex-wrap: wrap;
-  gap: .5rem;
-  margin-block: .5rem;
+  gap: 8px;
+  align-items: center;
 }
-.reportActions button[aria-pressed="true"] {
-  background: #e6f1ff;
-  border-color: #1464b6;
-  color: #123e6d;
+#reportActionScope { max-width: 65ch; }
+.reportFieldset {
+  margin: 12px 0 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px 14px;
 }
-
-.reportDeposit {
+.reportFieldset legend { padding-inline: 5px; color: #23445f; font-weight: 700; }
+.reportDates, .reportMethodFields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .4rem;
-  margin-block: .75rem;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 8px 14px;
 }
-.reportDeposit button {
-  justify-self: start;
+.reportMethodFields { margin-top: 10px; }
+.reportChecks { margin-top: 10px; gap: 6px 20px; }
+.reportDates label, .reportMethodFields label { min-width: 0; margin: 0; }
+.reportDates input, .reportMethodFields textarea { min-width: 0; width: 100%; }
+.reportDates label:has(input[type="date"]) { position: relative; }
+.datePlaceholder { display: none; }
+.dateUnknownLabel:not(:focus-within) .datePlaceholder {
+  display: block;
+  position: absolute;
+  bottom: 9px;
+  left: 10px;
+  color: #526579;
+  pointer-events: none;
 }
-
+.dateUnknownLabel:not(:focus-within) .dateUnknown { color: transparent; }
+.dateUnknownLabel:not(:focus-within) .dateUnknown::-webkit-datetime-edit { color: transparent; }
+.reportSuggestions { background: #f1f7fe; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 10px; }
+.reportSuggestions h4 { margin: 0; }
+.reportSuggestions ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; }
+.reportSuggestions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.reportSuggestions li span { white-space: pre-line; overflow-wrap: anywhere; }
+.reportTableScroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.reportTableScroll table { margin: 0; }
+.reportTableScroll > p { margin: 10px; }
+.reportActionTable { min-width: 560px; }
+.reportActionTable td { vertical-align: top; }
+.reportActionTable th:first-child, .reportActionTable th:last-child { width: 8%; }
+.reportActionTable th:nth-child(2) { width: 19%; }
+.reportActionTable textarea { min-height: 52px; }
+#reportConsolidated { max-height: 34rem; }
+#reportConsolidated caption { text-align: left; padding: 6px 10px; }
+#reportConsolidated td:last-child { white-space: pre-wrap; }
+.reportDocumentOptions {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(145px, 1.35fr) minmax(95px, .7fr) minmax(85px, .65fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+#reportArtifacts { display: contents; }
+.reportDocumentOptions select { min-width: 0; }
+#reportExportHelp:empty, #reportExportStatus:empty, #reportStatus:empty { display: none; }
+.reportValidation > section { padding: 12px 0; border-top: 1px solid var(--line); }
+.reportValidation h3 { margin-block: 0 6px; }
+.reportDeposit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+  margin-block: 8px;
+}
+.reportDeposit label { flex: 1 1 16rem; min-width: 0; }
+.reportDeposit input[type="file"] { max-width: 100%; }
+#clientPublicationForm label:has(input[type="checkbox"]) { flex-basis: 100%; }
+#reportDocumentsPanel { min-width: 0; }
+#report { overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+  .reportDates, .reportMethodFields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .reportWorkspaceHeader { padding: 10px 12px 0; }
+  .reportWorkspace { padding: 0 12px 12px; }
+  .reportDashboard { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .reportDocumentOptions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .reportDocumentOptions > label:first-child { grid-column: 1 / -1; }
+  .reportHeadingRow .status { max-width: none; text-align: left; }
+}
+@media (max-width: 400px) {
+  .reportDates, .reportMethodFields { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 760px) {
+  .technologyTheme .productHeader { min-height: 0; padding-block: 6px; }
+  .diamProductIcon { width: 44px; height: 44px; }
+}
+@media (max-height: 610px) {
+  .reportDocumentToolbar { position: static; }
+}
+@media print {
+  #reportCard .reportWorkspace { overflow: visible; }
+  #reportCard > .reportWorkspaceHeader, #reportCard #reportDocumentsPanel > :not(#report) { display: none !important; }
+}
 .lcCampaignList {
   max-height: 26rem;
   overflow: auto;
@@ -765,3 +884,12 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
   border-color: #1464b6;
   color: #123e6d;
 }
+
+.workflowBar { position: sticky; z-index: 4; top: 0; display: flex; align-items: end; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.workflowBar label { min-width: 0; flex: 1 1 15rem; }
+.workflowBar input { max-width: 100%; }
+.documentTypeShortcuts { margin: 8px 0; }
+.documentTypeShortcuts summary { cursor: pointer; color: #174979; font-weight: 650; }
+.documentTypeShortcuts .quickActions { margin: 8px 0; }
+@media(max-width: 1050px) { .card .grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 650px) { .card .grid, .card .twoCols, .rubricAxes { grid-template-columns: minmax(0,1fr); } .workflowBar { position: static; } }

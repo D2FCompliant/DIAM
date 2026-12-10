@@ -940,3 +940,11 @@ Les nouveaux rapports enregistrent leur référence, leur date d’émission, le
 et la référence précédente. Le numéro d’immatriculation PA est enregistré avec la version. Les rapports réglementaires, intermédiaires et dossiers techniques
 indiquent comment retrouver la dernière version enregistrée dans DIAM. Aucune migration.
 Support D2F-20261108-C70A7D.
+
+### 1.23.0 — Espace de revue et de rapports
+
+Le cadrage, les actions prioritaires, les rapports et la diffusion disposent chacun d’un onglet.
+Les dates inconnues sont laissées vides. Les propositions issues du dossier sont appliquées sur demande.
+L’enregistrement du brouillon garde la saisie sur le navigateur pour la mission et le compte actifs.
+La génération crée une version dans DIAM. L’export utilise la version sélectionnée, et les opérations
+de signature et de diffusion restent dans leur onglet dédié. Aucune migration. Support D2F-20261108-C70A7D.

@@ -80,12 +80,11 @@ test("frontend contains document AI review and report workflow controls", async 
     "translationValidated",
     "submitClientReply",
     "generateReport",
-    "showAuditReport",
-    "showTechnicalDossier",
-    "printReport",
-    "printTechnical",
-    "downloadReport",
-    "downloadTechnical",
+    "reportExportType",
+    "reportExportLanguage",
+    "reportExportFormat",
+    "reportExport",
+    "reportActionRows",
     "missionsTable",
     "openMission",
     "copyClientLink",
@@ -132,12 +131,8 @@ test("top cockpit actions are wired to real handlers", async () => {
   assert.match(app, /\$\("topNewMission"\)\.onclick = \(\) => prepareNewMission\(\{ blank: true \}\)/);
   assert.match(app, /\$\("openGuide"\)\.onclick = \(\) => openConduct\(\)/);
   assert.match(app, /\$\("topReport"\)\.onclick = \(\) => run\(openMissionReport, "reportStatus"\)/);
-  assert.match(app, /\$\("generateReport"\)\.onclick = \(\) => run\(generateReport, "reportStatus"\)/);
+  assert.match(app, /await run\(generateReport, "reportStatus"\)/);
   assert.match(app, /\$\("adminAddMissionDocs"\)\.onclick = \(\) => run\(prepareMissionDocuments, "adminStatus"\)/);
-  assert.match(app, /\$\("showAuditReport"\)\.onclick=\(\)=>showReportArtifact\('audit'\)/);
-  assert.match(app, /\$\("showTechnicalDossier"\)\.onclick=\(\)=>showReportArtifact\('technical'\)/);
-  assert.match(app, /\$\("printTechnical"\)\.onclick=\(\)=>run\(\(\)=>printReportArtifact\('technical'\)/);
-  assert.match(app, /\$\("downloadTechnical"\)\.onclick=\(\)=>downloadArtifact\('technical'\)/);
   assert.doesNotMatch(app, /\$\("topCreateMission"\)\.onclick = \(\) => run\(createMission, "createStatus"\)/);
   assert.doesNotMatch(app, /topMissionForm/);
 });
@@ -152,9 +147,9 @@ test("production cockpit keeps global chrome fixed and scrolls inside work windo
     fs.readFile(new URL("../package.json", import.meta.url), "utf8")
   ]);
   const pkg = JSON.parse(pkgRaw);
-  assert.equal(pkg.version, "1.22.3");
-  assert.match(app, /version: "1\.22\.3"/);
-  assert.match(worker, /version: "1\.22\.3"/);
+  assert.equal(pkg.version, "1.23.0");
+  assert.match(app, /version: "1\.23\.0"/);
+  assert.match(worker, /version: "1\.23\.0"/);
   assert.match(app, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   assert.match(worker, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   const nav = html.match(/<nav class="tabs auditNavigation"[\s\S]*?<\/nav>/)[0];
@@ -233,7 +228,7 @@ test("worker exposes a public D2F marketplace manifest without secrets", async (
   assert.match(readme, /Publication marketplace D2F Compliant/);
   assert.match(readme, /\.well-known\/d2f-marketplace-app\.json/);
   assert.equal(manifest.id, "d2f-diam-saas");
-  assert.equal(manifest.version, "1.22.3");
+  assert.equal(manifest.version, "1.23.0");
   assert.equal(manifest.security.secretsExposed, false);
   assert.equal(manifest.security.missionScopedAuditorAccess, true);
   assert.match(manifest.endpoints.apiManifest, /\/api\/marketplace\/app$/);

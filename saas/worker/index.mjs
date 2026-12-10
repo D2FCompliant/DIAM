@@ -28,13 +28,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.22.3",
+  version: "1.23.0",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-10",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Restitution versionnée et revue des consolidations"
+  lastChange: "Espace de revue et de rapports en quatre onglets"
 };
 
 const D2F_BUSINESS_SUITE = {
