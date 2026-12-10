@@ -952,3 +952,7 @@ de signature et de diffusion restent dans leur onglet dédié. Aucune migration.
 ### 1.24.0 — Registre des actions d’audit
 
 L’onglet Plan d’actions réunit les constats, les actions enregistrées et les suites de tests dans un registre filtrable. Le sélecteur permet de consulter le registre actuel ou de relire celui d’un rapport enregistré. Les nouvelles versions de rapport figent le registre utilisé pour les exports XLSX dans les deux langues. Le pilotage confirmé par les auditeurs est journalisé dans les événements d’audit existants. Le traitement et les décisions de clôture restent accessibles depuis les contrôles d’origine.
+
+### 1.24.1 — Reprise des priorités de groupe
+
+Les anciennes lignes globales par famille sont rattachées aux actions concernées. La priorité d’origine reste identifiée comme priorité du groupe et sa formulation reste consultable dans chaque fiche. Les versions enregistrées et les lignes qui ont déjà reçu un pilotage confirmé restent consultables.

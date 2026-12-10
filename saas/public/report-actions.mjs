@@ -9,6 +9,14 @@ export const distinct = values => [...new Set(values.map(clean).filter(Boolean))
 const combine = values => distinct(values.flat()).join("\n");
 const finished = new Set(["COMPLIANT","PASS","NOT_APPLICABLE"]);
 
+function matchesLegacyGroup(reference, value) {
+  if (reference.endsWith(".x")) return value.startsWith(reference.slice(0,-1));
+  const range = reference.match(/^([A-Z]+)-(\d+)\s+à\s+\1-(\d+)$/);
+  const item = value.match(/^([A-Z]+)-(\d+)$/);
+  return Boolean(range && item && range[1] === item[1] && +item[2] >= +range[2] && +item[2] <= +range[3]);
+}
+
+
 export function consolidatedActions(out) {
   if (Array.isArray(out.action_register)) return out.action_register;
   const controls = out.chain || [];
@@ -91,6 +99,19 @@ export function consolidatedActions(out) {
   }
 
   for (const [index, legacy] of (out.interim?.action_plan || []).entries()) {
+    const legacyId = `PLAN-${index + 1}`;
+    const group = rows.filter(row=>row.reference?.split("\n").some(value=>matchesLegacyGroup(legacy.reference,value)));
+    const activelyTracked = (out.action_events || []).some(event=>event.details?.action_id===legacyId);
+    if (group.length && !activelyTracked) {
+      for (const row of group) {
+        if (!row.priority) {
+          row.priority = `${legacy.priority} (groupe)`;
+          row.priority_origin = legacy.reference;
+        }
+        row.previous_wording = combine([row.previous_wording,`${legacy.reference} — ${legacy.action}`]);
+      }
+      continue;
+    }
     const candidates = rows.filter(row => row.reference?.split("\n").includes(legacy.reference));
     const origin = candidates.filter(row=>row.finding && row.title === byReference.get(legacy.reference)?.question);
     const match = candidates.find(row => normalized(row.action) === normalized(legacy.action)) ||
@@ -98,7 +119,7 @@ export function consolidatedActions(out) {
     if (match) {
       match.priority ||= legacy.priority;
       if (normalized(match.action) !== normalized(legacy.action)) match.previous_wording = combine([match.previous_wording,legacy.action]);
-    } else add(`PLAN-${index + 1}`,byReference.get(legacy.reference),{...legacy,updated_at:out.generated_at});
+    } else add(legacyId,byReference.get(legacy.reference),{...legacy,title:legacy.reference,updated_at:out.generated_at});
   }
 
   // Explicitly registered actions retain their identities even if their wording happens to match.
@@ -127,7 +148,7 @@ export function consolidatedActions(out) {
     return {
       ...row, ...(latest?.details.fields || {}), priority:priority || "À arbitrer",
       priority_review: confirmedPriority?.details.priority ? "Priorité validée par l’auditeur"
-        : priority ? "À confirmer par l’auditeur" : "Priorité à décider",
+        : priority ? row.priority_origin ? `Priorité du groupe ${row.priority_origin} · à confirmer` : "À confirmer par l’auditeur" : "Priorité à décider",
       received: row.proofs.map(proof=>[proof.number,proof.original_name].filter(Boolean).join(" · ")).join("\n"),
       coverage: row.id === "COUVERTURE-01" ? "Représentativité non démontrée"
         : row.proofs.length ? `${row.proofs.length} pièce(s) rattachée(s) · suffisance à qualifier` : "Aucune pièce rattachée",

@@ -30,7 +30,7 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.24.0",
+  version: "1.24.1",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",

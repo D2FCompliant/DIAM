@@ -123,3 +123,29 @@ test("Worker action tracking is scoped, append-only and rejects competing edits"
     assert.equal((await call(mission,edit)).status,409);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("legacy group priorities attach to constituent actions without creating a duplicate summary row",()=>{
+  const data = {
+    chain:[
+      {reference:"DGFiP-4.1",constat:"CST-41",recommandation:"Vérifier la distinction des transactions"},
+      {reference:"DGFiP-4.2",constat:"CST-42",recommandation:"Vérifier les contrôles de paiement"}
+    ],
+    cyber:{assessment:{tests:[
+      {id:"CYB-01",recommendation:"Examiner les preuves d’accès"},
+      {id:"CYB-17",recommendation:"Examiner le suivi opérationnel"},
+      {id:"CYB-18",recommendation:"Contrôle en dehors du groupe"}
+    ]}},
+    interim:{action_plan:[
+      {priority:"P1",reference:"DGFiP-4.x",action:"Justifier les contrôles e-reporting"},
+      {priority:"P1",reference:"CYB-01 à CYB-17",action:"Justifier la couverture Cyber"}
+    ]}
+  };
+  const result = consolidatedActions(data);
+  assert.equal(result.length,5);
+  assert.equal(result.filter(row=>row.priority==="P1 (groupe)").length,4);
+  assert.equal(result.find(row=>row.id==="CYB-18").priority,"À arbitrer");
+  assert.match(result.find(row=>row.id==="CYB-17").previous_wording,/Justifier la couverture Cyber/);
+  assert.match(result.find(row=>row.id==="CST-42/1").priority_review,/DGFiP-4.x/);
+  const tracked = consolidatedActions({...data,action_events:[{id:"revision",details:{action_id:"PLAN-1",priority:"P0"}}]});
+  assert.equal(tracked.find(row=>row.id==="PLAN-1").priority,"P0");
+});

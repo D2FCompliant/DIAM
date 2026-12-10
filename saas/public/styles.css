@@ -918,3 +918,5 @@ body.technologyTheme #detailCard button.secondary:hover{background:#edf5fc;color
 
 .actionRegisterTable td:first-child { min-width: 7.2rem; }
 .registerPagination button { padding: .3rem .65rem; }
+
+.actionRegisterTable td:nth-child(6) { white-space: nowrap; }

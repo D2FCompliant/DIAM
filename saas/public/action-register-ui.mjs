@@ -8,7 +8,7 @@ const columns = [
 const progresses = ["À traiter","En cours","En attente de preuves","À revoir par l’auditeur"];
 const roles = ["Audité","D2F","À répartir entre l’audité et D2F"];
 const labels = {OPEN:"Ouvert",IN_REVIEW:"En revue",CLOSED:"Clôturé",RESOLVED:"Résolu",
-  NOT_STARTED:"À étayer",PASS:"Démontré",FAIL:"Échec",NON_COMPLIANT:"Non conforme",NOT_APPLICABLE:"Non applicable"};
+  NOT_STARTED:"À étayer",PASS:"Démontré",FAIL:"Échec",NON_COMPLIANT:"Non conforme",CRITICAL:"Critique",HIGH:"Élevée",NOT_APPLICABLE:"Non applicable"};
 const progress = row => row.progress || labels[row.status] || row.status || "À renseigner";
 const references = row => [row.reference,row.req].filter(Boolean).join(" · ").replaceAll("\n"," · ");
 const day = value => value && Number.isFinite(Date.parse(value))
@@ -141,7 +141,7 @@ export function bindActionRegister({root,api,mission,control,proofUrl,draftRows}
     for (const [label,value] of [
       ["Références",references(row)],["Exigence réglementaire",row.requirement],["Source normative",row.source],
       ["Constat d’audit",[row.finding,row.description].filter(Boolean).join("\n")],
-      ["Action corrective attendue",row.action],["Suivi du scénario associé",row.follow_up],
+      ["Qualification de l’écart",labels[row.qualification] || row.qualification],["Action corrective attendue",row.action],["Suivi du scénario associé",row.follow_up],
       ["Preuves attendues",row.evidence],["Couverture probatoire",row.coverage],["Réponse de l’audité",row.reply],
       ["Critères d’acceptation",row.criteria],["Résultats des contre-tests",row.countertest],
       ["Décision de clôture",row.closure],["Priorité",`${row.priority} · ${row.priority_review}`],
