@@ -1,4 +1,4 @@
-export const AUDIT_GLOSSARY_VERSION = "2026.12.10-2";
+export const AUDIT_GLOSSARY_VERSION = "2026.12.10-3";
 
 export const CLIENT_EDITIONS = {
   en: {language: "English", review: "Client edition — translation pending review. French source report:"},
@@ -24,6 +24,9 @@ const englishLabels = new Map([
   ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
   ["Sommaire", "Contents"],
   ["Période couverte par les preuves", "Evidence coverage period"],
+  ["Méthodologie et représentativité", "Methodology and representativeness"],
+  ["Cycles de vie", "Invoice lifecycles"],
+  ["Couverture temporelle et représentativité des preuves non démontrées.", "The evidence period and the representativeness of the evidence have yet to be established."],
   ["Contrôle d’unicité de la facture", "Invoice uniqueness check"],
   ["Précontrôles", "Preliminary checks"],
   ["Format sans indication de fuseau horaire", "Format without time-zone information"],
@@ -112,7 +115,14 @@ const badEnglish = [
   [/\bnewspapers\b/gi,"logs"],
   [/\bcoins and imprints\b/gi,"evidence files and hashes"],
   [/\bcaregaughter\b/gi,"taken in charge"],
-  [/\binsulation between holders\b/gi,"tenant isolation"]
+  [/\binsulation between holders\b/gi,"tenant isolation"],
+  [/\btime coverage and representativeness of undemonstrated evidence\b/gi,"the evidence period and the representativeness of the evidence have yet to be established"],
+  [/\bthe ad hoc evidence does not make it possible to extrapolate to the whole activity\b/gi,"The individual items of evidence do not support conclusions about the full scope of operations"],
+  [/\breturn the catches of the four connections\b/gi,"Provide screenshots of the four connections"],
+  [/\bloss of the accused\b/gi,"loss of the acknowledgement"],
+  [/\banomalies, accused and proof of preservation\b/gi,"anomalies, acknowledgements and evidence of retention"],
+  [/\bcheck the fingerprints\b/gi,"check the hashes"],
+  [/\btraces; fingerprints; test reports\b/gi,"traces; hashes; test reports"]
 ];
 
 export async function translateAuditText(source, language, translate, literals = []) {
@@ -134,7 +144,7 @@ export async function translateAuditText(source, language, translate, literals =
       .replace(/\b(?:accredited|authori[sz]ed) platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform");
     const revised = badEnglish.reduce((result,[pattern,preferred])=>result.replace(pattern,preferred),english);
     if (/\bArticle 41f A\b|\uFFFD/i.test(revised)) throw Error("Traduction à vérifier : référence réglementaire ou encodage incorrect.");
-    return revised;
+    return revised.replace(/^the evidence period/, "The evidence period");
   };
   if (parts.length === 1) return normalize(await translate(source));
   const tokens = parts.filter((_,index)=>index%2);

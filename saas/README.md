@@ -927,3 +927,9 @@ Support : D2F-20261108-C70A7D. Les rubriques sans décision, attestation ou cont
 ## 1.15.0 — 2026-11-10 — moteur normatif par rubrique
 
 Support : D2F-20261108-C70A7D. Ajout d’un modèle générique domaine–rubrique–obligation, de trois axes indépendants (applicabilité, examen, conformité), de l’attestation d’examen par rubrique et d’une matrice many-to-many preuve–obligation. Les contradictions sont signalées sans modifier la décision humaine. La migration `202611100001_normative_rubric_model` rattache les contrôles existants à leurs rubriques sans supprimer ni réécrire réponses, constats, preuves ou historique ; toutes les conclusions nouvelles commencent à « Indéterminé ». Le rapport principal consolide les rubriques et le dossier technique conserve la matrice exhaustive. Retour arrière applicatif : 1.14.0 / fd382ed013933618f40ef8e96630471b8203336c ; les nouvelles tables peuvent rester en place sans affecter les données historiques.
+
+### 1.22.2 — Édition anglaise
+
+Contrôle en production du rapport ADEMICO : correction de la numérotation du chapitre
+de méthodologie et des termes liés aux accusés de réception et à la représentativité des preuves.
+Support D2F-20261108-C70A7D. Aucune migration.

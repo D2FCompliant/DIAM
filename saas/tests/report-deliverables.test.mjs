@@ -123,3 +123,10 @@ test("local translation preserves whitespace between translated passages", async
   });
   assert.equal(translated, "  Technical log\n\n");
 });
+
+test("English client edition preserves heading numbers and uses audit terminology", async () => {
+  const translate = async () => { throw Error("Known headings must use the glossary"); };
+  assert.equal(await translateAuditText("3. Méthodologie et représentativité", "en", translate), "3. Methodology and representativeness");
+  assert.equal(await translateAuditText("Cycles de vie", "en", translate), "Invoice lifecycles");
+  assert.equal(await translateAuditText("Perte de l’accusé", "en", async () => "Loss of the accused"), "loss of the acknowledgement");
+});
