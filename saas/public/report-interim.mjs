@@ -1,6 +1,7 @@
+import {readAuditCoverage} from "./audit-coverage.mjs";
 import {auditPeriod} from "./audit-period.mjs";
 
-export function readInterimDetails({actionPlan = "", auditedFrom = "", auditedUntil = ""} = {}) {
+export function readInterimDetails({actionPlan = "", auditedFrom = "", auditedUntil = "", coverage} = {}) {
   if (typeof actionPlan !== "string" || actionPlan.length > 32000) throw invalidPlan();
   const rows = actionPlan.split(/\r?\n/).filter(line => line.trim()).map(line => {
     const [priority, reference, action, ...extra] = line.split("|").map(value => value.trim());
@@ -9,9 +10,11 @@ export function readInterimDetails({actionPlan = "", auditedFrom = "", auditedUn
     }
     return {priority, reference, action};
   });
+  const auditedPeriod = auditPeriod(auditedFrom, auditedUntil);
   return {
     action_plan: rows.sort((a,b)=>a.priority.localeCompare(b.priority)),
-    audited_period: auditPeriod(auditedFrom, auditedUntil)
+    audited_period: auditedPeriod,
+    coverage: readAuditCoverage(coverage, auditedPeriod)
   };
 }
 

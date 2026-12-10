@@ -645,11 +645,28 @@
               <summary>Plan d’actions et période effectivement auditée</summary>
               <label>Début de la période effectivement auditée <input id="reportAuditedFrom" type="date"></label>
               <label>Fin de la période effectivement auditée <input id="reportAuditedUntil" type="date"></label>
+              <fieldset id="reportCoverageFields"><legend>Couverture temporelle et représentativité</legend>
+<label>Date de délivrance du numéro d’immatriculation <input name="registeredOn" type="date"></label>
+<label>Date de notification de la délivrance <input name="notifiedOn" type="date"></label>
+<label>Mise en production effective <input name="liveOn" type="date"></label>
+<label>Début de la période couverte par les preuves <input name="evidenceFrom" type="date"></label>
+<label>Fin de la période couverte par les preuves <input name="evidenceUntil" type="date"></label>
+<label>Dates des transactions sélectionnées <textarea name="transactionDates" rows="2" maxlength="12000"></textarea></label>
+<label>Volumes (catégorie | total | échantillon, une ligne par catégorie) <textarea name="volumesText" rows="2" maxlength="12000"></textarea></label>
+<label>Méthode de sélection <textarea name="selection" rows="2" maxlength="12000"></textarea></label>
+<label>Couverture fonctionnelle <textarea name="functionalScope" rows="2" maxlength="12000"></textarea></label>
+<label>Versions applicatives examinées <textarea name="versions" rows="2" maxlength="12000"></textarea></label>
+<label>Changements significatifs ou absence documentée <textarea name="changes" rows="2" maxlength="12000"></textarea></label>
+<label>Justification de la représentativité <textarea name="justification" rows="2" maxlength="12000"></textarea></label>
+<label><input name="ruleConfirmed" type="checkbox"> Applicabilité confirmée de l’article 41 septies A, II, 1° de l’annexe IV du CGI</label>
+<label><input name="representative" type="checkbox"> Suffisance et représentativité validées par l’auditeur</label>
+</fieldset>
               <label>Actions prioritaires
                 <textarea id="reportActionPlan" rows="7" maxlength="32000" aria-describedby="reportActionPlanHelp"></textarea>
               </label>
               <p id="reportActionPlanHelp">Une action par ligne au format P0 | Référence | Action attendue. Priorités disponibles P0, P1 et P2. Génère une nouvelle version pour enregistrer ces éléments.</p>
             </details>
+            <p class="status" id="reportCoverageAlert" role="status"></p>
             <p class="status" id="reportStatus" role="status"></p>
           </section>
           <section id="reportArtifacts" aria-labelledby="reportArtifactsHeading" hidden>

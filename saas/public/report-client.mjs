@@ -1,3 +1,4 @@
+import {COVERAGE_REFERENCE,coverageRows,coverageSummary} from "./audit-coverage.mjs";
 import { periodLabel } from "./audit-period.mjs";
 import { consolidatedActions, distinct } from "./report-actions.mjs";
 
@@ -10,10 +11,11 @@ const labels = {
 };
 const label = value => labels[value] || value || "Non renseigné";
 const join = values => distinct(values).join("\n");
-function proofNames(proofs) {
+export function proofNames(proofs) {
   const files = new Map();
   for (const {number,original_name} of proofs) {
-    files.set(original_name,[...(files.get(original_name) || []),number]);
+    const basename = original_name?.split("!/").at(-1).split("/").at(-1) || original_name;
+    files.set(basename,[...(files.get(basename) || []),number]);
   }
   return [...files.entries()].map(([name,numbers])=>`${numbers.join(", ")} — ${name}`).join("\n");
 }
@@ -49,21 +51,22 @@ export function clientReportHtml(out) {
   const actions = consolidatedActions(out);
   const criteriaEditions = out.official_reference_editions?.editions || [];
   const evidence = new Map((out.evidences || []).map(item=>[item.id,item]));
-  const refs = ids => (ids || []).map(id=>evidence.get(id)).filter(Boolean).map(item=>`${item.number} — ${item.original_name}`).join("\n");
+  const refs = ids => (ids || []).map(id=>evidence.get(id)).filter(Boolean);
+  const proofRefs = ids=>proofNames(refs(ids));
 
   const chapters = [
     ["scope","Identification, périmètre et référentiels",table(["Élément","Informations"],[
-      ["Mission",mission.number],["Entité auditée",client.name],["Périmètre",letter.scope || client.scope?.declared_scope],
+      ["Mission",mission.number],["Entité auditée",client.name],["Immatriculation",mission.registration_notice],["Périmètre",letter.scope || client.scope?.declared_scope],
       ["Période effectivement auditée",periodLabel(interim?.audited_period)],
       ["Référentiels",join([mission.referential_version,...criteriaEditions.map(entry=>[entry.reference,entry.edition].filter(Boolean).join(" — "))])],
       ["Responsable de l’audit",letter.lead_auditor]
     ])],
-    ["summary","Synthèse exécutive et priorités",p(out.result?.opinion) + p(out.result?.reason) +
-      table(["Priorité","Contrôles","Référence dans le plan"],actions.filter(row=> /^P[01]/.test(row.priority)).map(row=>[row.priority,row.reference,row.id]))],
+    ["summary","Synthèse exécutive et priorités",p(out.result?.opinion) + p(out.result?.reason) + (coverageSummary(interim) ? p(coverageSummary(interim)) : "") +
+      table(["Priorité","Contrôles","Action attendue"],actions.filter(row=> /^P0/.test(row.priority)).map(row=>[row.priority,row.reference,row.action]))],
     ["controls","Résultats des exigences",chain.map(row=>{
       const review = row.consolidated_analysis || {};
       const details = [
-        ["Source",row.source],["REQ de l’audité",join(row.req_references || [])],["Réponse de l’audité",row.reponse_client],
+        ["Source",row.source],["Correspondances REQ",distinct(row.req_references || []).join(" · ")],["Réponse de l’audité",row.reponse_client],
         ["Constat consolidé",review.observation || join([row.synthese_constat,row.analyse_auditeur])],
         ["Limite probatoire",row.report_limitation],
         ["Contradictions recensées",review.contradictions],["Écarts nouveaux",review.new_findings],
@@ -73,12 +76,14 @@ export function clientReportHtml(out) {
         ["Couverture probatoire",review.coverage || (row.evidence_ids?.length?"Pièces rattachées · niveau à qualifier":"Aucune pièce rattachée")],
         ["Recommandation",review.recommendation || row.recommandation || row.actions_correctives],
         ["Preuves complémentaires attendues",review.expected_evidence || row.preuves_attendues],
-        ["Conditions de clôture",review.closure_criteria],["Décision de clôture",row.commentaire_cloture],
-        ["Preuves référencées",row.preuves?.length ? proofNames(row.preuves) : row.preuves_associees || refs(row.evidence_ids)]
+        ["Conditions de clôture",review.closure_criteria],["Décision de clôture",row.commentaire_cloture === "Traitement saisi par l'auditeur" ? "" : row.commentaire_cloture],
+        ["Preuves référencées",row.preuves?.length ? proofNames(row.preuves) : row.preuves_associees || proofRefs(row.evidence_ids)]
       ];
       return `<article class="clientControl"><h3>${esc(row.reference)} — ${esc(row.question)}</h3><dl>${details.filter(([,value])=>value).map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></article>`;
     }).join("")],
   ];
+  if (interim?.coverage) chapters.splice(2,0,["sampling","Méthodologie et représentativité",
+    p(COVERAGE_REFERENCE)+p(coverageSummary(interim))+table(["Élément","Information"],coverageRows(interim))]);
   for (const [key,title,matrix] of [["lifecycle","Cycles de vie",out.lifecycle],["cyber","Cybersécurité",out.cyber]]) {
     const tests = matrix?.assessment?.tests || [];
     const validated = new Map((matrix?.validations || []).map(review=>[review.test_id,review]));
@@ -97,7 +102,7 @@ export function clientReportHtml(out) {
     }
     chapters.push([key,title,statusTable + p(`${tests.length} vérifications au dossier technique. ${observed.length} avec une observation ou un résultat enregistré.`) +
       table(["Vérification","Avancement et observation","Preuves et critères attendus"],
-        observed.map(test=>[`${test.id} — ${test.title}`,join([progress(test),test.observed,test.exclusion,refs(test.evidence_ids)]),join([test.recommendation || test.follow_up || test.expected,test.countertest])])) +
+        observed.map(test=>[`${test.id} — ${test.title}`,join([progress(test),test.observed,test.exclusion,proofRefs(test.evidence_ids)]),join([test.recommendation || test.follow_up || test.expected,test.countertest])])) +
       table(["Vérifications restantes","Preuves et critères attendus"],
         [...pendingGroups].map(([criterion,ids])=>[ids.join("\n"),criterion]))]);
   }
@@ -111,9 +116,9 @@ export function clientReportHtml(out) {
     return scenario ? `Action détaillée à la vérification ${scenario.id}.` : row.action;
   };
   chapters.push(["actions","Plan d’actions consolidé",table(["Action","Priorité","Contrôles","Action attendue"],actions.map(row=>[row.id,row.priority,row.reference,operation(row)]))],
-    ["validation","Conclusion et validation de l’auditeur",p(preparation.approval?.conclusion || "Rapport intermédiaire soumis à validation de l’auditeur.")]);
-  return `<article class="d2fReport clientInterim"><header><div class="reportBrand">D2F Compliant</div>
-    <h1>Rapport intermédiaire d’audit de conformité réglementaire</h1>${p(client.name)}${p(report.report_number)}</header>
+    ["validation","Conclusion et validation de l’auditeur",p(preparation.approval?.conclusion || "Rapport intermédiaire soumis à validation de l’auditeur.")+(coverageSummary(interim) ? p(coverageSummary(interim)) : "")]);
+  return `<article class="d2fReport clientInterim"><header class="clientCover"><div class="reportBrand">D2F Compliant</div>
+    <h1>Rapport intermédiaire d’audit de conformité réglementaire</h1>${p(client.name)}${p(mission.number)}${p(report.report_number)}<p class="reportNotice">Projet soumis à validation de l’auditeur</p></header>
     <nav class="reportContents"><h2>Sommaire</h2><ol>${chapters.map(([id,title])=>`<li><a href="#client-${id}">${esc(title)}</a></li>`).join("")}</ol></nav>
     ${chapters.map(([id,title,body], i)=>`<section id="client-${id}"><h2>${i+1}. ${esc(title)}</h2>${body}</section>`).join("")}
     <footer>D2F Compliant · ${esc(report.report_number)}</footer></article>`;

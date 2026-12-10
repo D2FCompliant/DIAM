@@ -27,6 +27,10 @@ export async function validateReportDocument({db, tenantId, missionId, reportId,
   if (!report || !uuid.test(reportId) || !documentKinds.includes(kind)) return false;
   const [question] = await db.select("diam_questions",
     `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&id=eq.${questionId}&select=reference&limit=1`);
+  if (question?.reference === "DGFiP-RAPPORT" && kind !== "CLIENT_PDF" &&
+      report.payload?.interim?.coverage && report.payload.interim.coverage.ready !== true) {
+    throw Object.assign(new Error("Validation finale bloquée : période réglementaire ou représentativité des preuves non démontrée."),{status:409});
+  }
   return signatureControls.includes(question?.reference) &&
     (kind !== "CLIENT_PDF" || (question.reference === "DGFiP-RAPPORT" && (CLIENT_EDITIONS[editionLanguage(report)] ||
       editionLanguage(report) === "fr" && Boolean(report.payload?.report_contract?.client_interim))));

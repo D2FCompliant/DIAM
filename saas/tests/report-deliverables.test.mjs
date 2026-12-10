@@ -23,7 +23,7 @@ test("the action workbook consolidates identical actions and retains their links
   const bytes = actionPlanWorkbook(dossier);
   assert.deepEqual([...bytes.slice(0,4)],[0x50,0x4b,3,4]);
   const archive = new TextDecoder().decode(bytes);
-  assert.match(archive,/<autoFilter ref="A1:Q2"\/>/);
+  assert.match(archive,/<autoFilter ref="A1:S2"\/>/);
   assert.match(archive,/topLeftCell="A2"/);
 });
 
@@ -56,4 +56,26 @@ test("technical translation preserves originals and normative identifiers", asyn
   const source = "Voir REQ 1.3, Bleu, trace-originale.md et DGFiP-3.5. Qualification de l’hébergement.";
   const text = await translateAuditText(source,"en",async value=>value.replace(/Voir|qualification de l’hébergement/gi,"Cloud hosting qualification"));
   for (const literal of ["REQ 1.3","Bleu","trace-originale.md","DGFiP-3.5"]) assert.ok(text.includes(literal));
+});
+
+test("the new regulatory report uses the complete consolidated observation and retains the current decision",()=>{
+  const newText="Écart constaté dans un journal. ".repeat(45)+"Fin de l’observation.";
+  const output={...dossier,report_contract:{client_interim:{version:"1.0.0"}},
+    chain:[{...first,consolidated_analysis:{observation:newText,contradictions:"Arbitrage nécessaire"}}]};
+  const html=structuredReportHtml(output,"audit");
+  assert.doesNotMatch(html,/Texte enregistré/);
+  assert.match(html,/Fin de l’observation/);
+  assert.match(html,/Arbitrage nécessaire/);
+  assert.match(html,/À qualifier/);
+  assert.equal(output.chain[0].reponse_statut,"NOT_STARTED");
+});
+
+test("Cyber actions follow their recorded requirement links and remain proposals",()=>{
+  const cyber={assessment:{tests:[{id:"CYB-01",control:"DGFiP-2.2",references:"DGFiP-2.2",recommendation:"Vérifier les accès",
+    expected:"Journal",acceptance_criteria:"Rapprocher accès et journal"}]}};
+  const [row]=consolidatedActions({cyber});
+  assert.equal(row.reference,"DGFiP-2.2\nCYB-01");
+  assert.equal(row.criteria,"Rapprocher accès et journal");
+  assert.equal(row.priority,"P1 proposé");
+  assert.equal(row.priority_review,"Proposition à valider");
 });

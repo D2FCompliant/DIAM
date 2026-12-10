@@ -1,3 +1,4 @@
+import {coverageAction} from "./audit-coverage.mjs";
 const clean = value => String(value ?? "").trim();
 export const distinct = values => [...new Set(values.map(clean).filter(Boolean))];
 
@@ -6,14 +7,16 @@ export function consolidatedActions(out) {
   const rows = new Map();
   const add = ({action, id, reference, control = {}, ...fields}) => {
     if (!clean(action)) return;
-    const key = clean(action).normalize("NFC").replace(/\s+/g, " ");
+    const responsible = fields.responsible || "Éditeur";
+    const key = responsible + "\n" + clean(action).normalize("NFC").replace(/\s+/g, " ");
     const contributions = {
       id, reference, source: control.source, req: control.req_references,
       finding: control.constat, description: control.consolidated_analysis?.observation || control.synthese_constat,
       qualification: control.qualification_ecart, action,
       evidence: control.consolidated_analysis?.expected_evidence || control.preuves_attendues,
       criteria: control.consolidated_analysis?.closure_criteria,
-      reply: control.reponse_client, closure: control.commentaire_cloture, ...fields
+      responsible, status: control.statut_constat || "À examiner",
+      reply: control.reponse_client, closure: control.commentaire_cloture, ...Object.fromEntries(Object.entries(fields).filter(([,value])=>clean(value)))
     };
     const entry = rows.get(key) || {};
     for (const [field, value] of Object.entries(contributions)) {
@@ -21,6 +24,8 @@ export function consolidatedActions(out) {
     }
     rows.set(key, entry);
   };
+  const coverage = coverageAction(out.interim);
+  if (coverage) add(coverage);
   for (const [index, row] of (out.interim?.action_plan || []).entries()) {
     const control = controls.find(item => item.reference === row.reference);
     add({...row, control, id: `PLAN-${index + 1}`});
@@ -37,19 +42,22 @@ export function consolidatedActions(out) {
         status: control.statut_constat});
     }
   }
-  for (const [reference, matrix] of [["DGFiP-7.3",out.cyber],["DGFiP-3.9",out.lifecycle]]) {
-    const control = controls.find(item=>item.reference === reference);
+  for (const [kind, matrix] of [["cyber",out.cyber],["lifecycle",out.lifecycle]]) {
     for (const test of matrix?.assessment?.tests || []) {
       if (["COMPLIANT","PASS","NOT_APPLICABLE"].includes(test.effective)) continue;
       if (!test.recommendation && !test.follow_up) continue;
-      add({id:test.id,reference:[reference,test.id],control,action:test.recommendation || test.follow_up,
-        source:test.source || control?.source,description:test.observed,criteria:test.countertest,
+      const explicit = [...String(test.references || "").matchAll(/DGFiP-(?:[A-Z]+[0-9]*|[0-9]+)(?:\.[0-9]+)?/g)].map(match=>match[0]);
+      const references = kind === "cyber" ? distinct([...explicit,test.control]) : ["DGFiP-3.9"];
+      const control = controls.find(item=>item.reference === (test.control || references[0]));
+      add({id:test.id,reference:[...references,test.id],control,action:test.recommendation || test.follow_up,
+        source:test.source || control?.source,description:test.observed,criteria:test.acceptance_criteria || test.countertest,
         evidence:test.expected,owner:/à désigner|rôle proposé/i.test(test.owner || "") ? "" : test.owner,
         deadline:/^\d{4}-\d{2}-\d{2}$/.test(test.due_date || "") ? test.due_date : ""});
     }
   }
   return [...rows.values()].map(row => ({
     ...Object.fromEntries(Object.entries(row).map(([field, values])=>[field, values.join("\n")])),
-    priority: (row.priority || []).sort().join("\n")
+    priority: (row.priority || []).sort().join("\n") || "P1 proposé",
+    priority_review: row.priority?.length ? "À confirmer par l’auditeur" : "Proposition à valider"
   })).sort((a,b)=>(a.priority || "Z").localeCompare(b.priority || "Z"));
 }

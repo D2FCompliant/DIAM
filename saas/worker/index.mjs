@@ -27,7 +27,7 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.21.0",
+  version: "1.22.0",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
@@ -2820,7 +2820,10 @@ async function handleApi(request, env) {
       result.reason=`Le jugement enregistré ne peut pas être présenté comme favorable avant la levée des limites probatoires. ${readinessResult.reason}`;
     }
     if (cyber && cyber.assessment.status !== 'COMPLIANT') { if(result.opinion === 'CONFORME') result.opinion='AUDIT INCOMPLET'; result.reason += ' Cybersécurité : '+cyber.assessment.issues.join(' '); }
-    if (lifecycleQuestion && !interim.audited_period) { result.opinion = "AUDIT INCOMPLET"; result.reason += " Période effectivement auditée à confirmer."; }
+    if (lifecycleQuestion && !interim.coverage.ready) {
+      result.opinion = "AUDIT INCOMPLET";
+      result.reason += ` ${interim.coverage.issues.join(" ")}`;
+    }
     if (lifecycleQuestion && clientReplies.some(r => r.message_language !== "fr" && (!r.french_translation || !r.translation_validated))) {
       result.opinion = "AUDIT INCOMPLET";
       result.reason = "Au moins une réponse client nécessite une traduction française validée.";

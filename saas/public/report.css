@@ -123,3 +123,15 @@
 .d2fReport.paRegulatory #pa-annex-5 th:nth-child(2) { width:9%; }
 .d2fReport.paRegulatory #pa-annex-5 th:nth-child(3) { width:48%; }
 .d2fReport.paRegulatory #pa-annex-5 th:nth-child(4) { width:12%; }
+
+.clientCover { padding-top: 25mm; min-height: 150mm; }
+.clientInterim .reportContents a { display: flex; justify-content: space-between; gap: 1rem; }
+.clientInterim .tocPage { min-width: 2em; text-align: right; }
+.clientInterim .clientControl { padding: .4em 0; }
+.clientInterim .clientControl dl > div { margin: .16em 0; }
+@media print {
+  .clientInterim { font-size: 10pt; }
+  .clientInterim .clientCover { break-after: page; }
+  .clientInterim .clientControl h3 { break-after: avoid; }
+  .clientInterim .clientControl dl > div { break-inside: avoid; }
+}

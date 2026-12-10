@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.22.0 — Couverture des preuves et contrôles de restitution
+
+- Documenter les dates, le périmètre d’activité, les volumes et la méthode d’échantillonnage dans la préparation du rapport PA.
+- La signature et le dépôt de sa validation sont bloqués pour une nouvelle version lorsque le minimum applicable ou la suffisance des preuves reste à établir. Le rapport intermédiaire reste disponible.
+- La restitution réglementaire reprend l’analyse consolidée, en distinguant la décision enregistrée et la gravité de l’écart. Les dossiers antérieurs restent lisibles.
+
+Support D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.21.0 — Restitution et consolidation des audits PA
 
 - Depuis une version enregistrée, ouvrir le rapport réglementaire, l’édition intermédiaire ou le dossier technique. Exporter le plan d’actions XLSX de cette version.

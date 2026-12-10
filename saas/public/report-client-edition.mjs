@@ -1,3 +1,5 @@
+export const AUDIT_GLOSSARY_VERSION = "2026.12.10-1";
+
 export const CLIENT_EDITIONS = {
   en: {language: "English", review: "Client edition — translation pending review. French source report:"},
   es: {language: "Español", review: "Edición para el cliente — traducción pendiente de revisión. Informe original en francés:"},
@@ -21,6 +23,10 @@ const englishTerms = [
 const englishLabels = new Map([
   ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
   ["Sommaire", "Contents"],
+  ["Correspondances REQ", "Auditee requirement references"],
+  ["Cartographie probatoire", "Audit evidence mapping"],
+  ["Factures et avoirs", "Invoices and credit notes"],
+  ["Critique", "Critical"],
   ["Identification, périmètre et référentiels", "Identification, scope and audit criteria"],
   ["Synthèse exécutive et priorités", "Executive summary and priorities"],
   ["Résultats des exigences", "Results by requirement"],
@@ -82,6 +88,10 @@ const exactRegExp = value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const badEnglish = [
   [/\bprobation(?:ary)? (?:chain|channel)\b/gi,"audit evidence chain"],
   [/\bmandatory statutes\b/gi,"mandatory statuses"],
+  [/\binvoices and assets\b/gi,"invoices and credit notes"],
+  [/\bbequests\b/gi,"logs"],
+  [/\bprobationary mapping\b/gi,"audit evidence mapping"],
+  [/\bREQ de audited\b/gi,"auditee requirement references"],
   [/\boptional statutes\b/gi,"optional statuses"],
   [/\bqualification of accommodation\b/gi,"cloud hosting qualification"],
   [/\bnewspapers\b/gi,"logs"],
@@ -125,7 +135,7 @@ export function editionTextNodes(doc) {
   const walker = doc.createTreeWalker(doc.body, 4);
   const nodes = [];
   for (let node; (node = walker.nextNode());) {
-    if (node.textContent.trim() && !node.parentElement.closest("style, script")) nodes.push(node);
+    if (node.textContent.trim() && !node.parentElement.closest("style, script, [data-original-quote], [lang=en]")) nodes.push(node);
   }
   return nodes;
 }

@@ -1,3 +1,4 @@
+import {coverageSummary} from "./audit-coverage.mjs";
 import { bindConsolidation } from "./control-consolidation.mjs";
 import {readInterimDetails} from "./report-interim.mjs";
 import {CLIENT_EDITIONS, editionTextNodes, translateAuditText, translationSegments} from "./report-client-edition.mjs";
@@ -86,10 +87,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.21.0",
+  version: "1.22.0",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.21.0",
+  buildCommit: "local-v1.22.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -1926,8 +1927,16 @@ function renderReportDocuments() {
     $("reportActionPlan").value = "";
     $("reportAuditedFrom").value = "";
     $("reportAuditedUntil").value = "";
+    document.querySelectorAll("#reportCoverageFields [name]").forEach(field=>{if(field.type==="checkbox")field.checked=false;else field.value="";});
   }
+  const coverageAlert = $("reportCoverageAlert");
+  const finalBlocked = lastReport?.interim?.coverage?.ready === false;
+  if (coverageAlert) coverageAlert.textContent = finalBlocked
+    ? `Validation finale bloquée. ${coverageSummary(lastReport.interim)}` : "";
   $("reportSignatureSection").hidden = !reportId || !control;
+  for (const id of ["signedReportForm","signatureValidationForm"]) {
+    document.querySelectorAll(`#${id} button, #${id} input`).forEach(element=>{element.disabled=finalBlocked;});
+  }
   const hasClientInterim = Boolean(lastReport?.report_contract?.client_interim);
   $("clientEditionSection").hidden = !reportId || control?.reference !== "DGFiP-RAPPORT" ||
     !(CLIENT_EDITIONS[language] || language === "fr" && hasClientInterim);
@@ -2095,6 +2104,11 @@ async function loadLastReport(reportId = "") {
     const {start,end} = periodDates(out.interim.audited_period);
     $("reportAuditedFrom").value = start;
     $("reportAuditedUntil").value = end;
+    for (const field of document.querySelectorAll("#reportCoverageFields [name]")) {
+      const value=out.interim.coverage?.fields?.[field.name];
+      if(field.type==="checkbox") field.checked=value===true;
+      else field.value=value||"";
+    }
   }
   setStatus(`Rapport ${out.report.report_number} chargé.`, "success", "reportStatus");
   await refreshReportVersions(id, epoch, navigationEpoch);
@@ -2118,7 +2132,9 @@ async function generateReport() {
   const details = {
     actionPlan: $("reportActionPlan").value,
     auditedFrom: $("reportAuditedFrom").value,
-    auditedUntil: $("reportAuditedUntil").value
+    auditedUntil: $("reportAuditedUntil").value,
+    coverage:Object.fromEntries(Array.from(document.querySelectorAll("#reportCoverageFields [name]"),field=>
+      [field.name,field.type==="checkbox" ? field.checked : field.value]))
   };
   if (signatureControl()?.reference === "DGFiP-RAPPORT") readInterimDetails(details);
   const out = await api("/api/reports", {

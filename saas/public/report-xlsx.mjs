@@ -39,11 +39,21 @@ const columns = [
   ["qualification","Qualification",17],["priority","Priorité",12],["action","Action corrective attendue",48],
   ["evidence","Preuves à transmettre",36],["criteria","Critères d’acceptation",34],["owner","Responsable",23],
   ["deadline","Échéance",15],["reply","Réponse de l’audité",32],["status","Avancement",18],
-  ["countertest","Résultat du contre-test",30],["closure","Décision de clôture",32]
+  ["countertest","Résultat du contre-test",30],["closure","Décision de clôture",32],
+  ["responsible","Action à la charge de",21],["priority_review","Validation de la priorité",22]
 ];
 
-export function actionPlanWorkbook(out) {
-  const rows = [columns.map(([,title])=>title), ...consolidatedActions(out).map(row=>columns.map(([key])=>row[key]))];
+const englishHeaders = [
+  "Action ID","DGFiP / CYB / CDV","Auditee requirement references","Finding","Audit criteria","Finding description",
+  "Finding severity","Priority","Corrective action","Evidence required","Acceptance criteria","Owner","Due date",
+  "Auditee response","Status","Retest result","Closure decision","Action assigned to","Priority approval"
+];
+
+export function actionPlanWorkbook(out, { language = "fr", translations = {} } = {}) {
+  const english = language === "en";
+  const translatable = new Set(["description","action","evidence","criteria","reply","status","responsible","priority_review","countertest","closure","qualification"]);
+  const rows = [english ? englishHeaders : columns.map(([,title])=>title),
+    ...consolidatedActions(out).map(row=>columns.map(([key])=>english && translatable.has(key) && row[key] ? translations[row[key]] ?? row[key] : row[key]))];
   const sheetRows = rows.map((row,index)=>`<row r="${index+1}">${row.map((value,column)=>`<c r="${String.fromCharCode(65+column)}${index+1}" t="inlineStr" s="${index ? 1 : 2}"><is><t xml:space="preserve">${xml(value)}</t></is></c>`).join("")}</row>`).join("");
   return zip({
     "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
@@ -51,6 +61,6 @@ export function actionPlanWorkbook(out) {
     "xl/workbook.xml": `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets><sheet name="Actions" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${office}/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml": `<styleSheet xmlns="${ns}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF18324A"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf xfId="0"/><xf xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf xfId="0" fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
-    "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${columns.map(([, ,width],i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:Q${rows.length}"/></worksheet>`
+    "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${columns.map(([, ,width],i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:${String.fromCharCode(64+columns.length)}${rows.length}"/></worksheet>`
   });
 }
