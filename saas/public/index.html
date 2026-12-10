@@ -397,6 +397,27 @@
                 <button id="reuseControlEvidence" class="secondary" type="button" disabled>Rattacher cette pièce</button>
               </div>
               <div id="controlDocuments" class="controlDocuments"></div>
+              <details id="controlConsolidation">
+                <summary>Consolider l’analyse de plusieurs lots</summary>
+                <form class="reportDeposit">
+                  <label data-suggestions hidden>Analyses des lots
+                    <select data-lots></select>
+                  </label>
+                  <label>Analyse consolidée <textarea name="observation" required rows="6" maxlength="24000"></textarea></label>
+                  <label>Contradictions <textarea name="contradictions" maxlength="24000"></textarea></label>
+                  <label>Nouveaux écarts observés <textarea name="new_findings" maxlength="24000"></textarea></label>
+                  <label>Recommandation <textarea name="recommendation" maxlength="24000"></textarea></label>
+                  <label>Preuves complémentaires attendues <textarea name="expected_evidence" maxlength="24000"></textarea></label>
+                  <label>Conditions de clôture <textarea name="closure_criteria" maxlength="24000"></textarea></label>
+                  <label>Identifiants REQ de l’audité <input name="req"></label>
+                  <fieldset><legend>Nature des preuves rattachées</legend><div data-proof-categories></div></fieldset>
+                  <div class="reportActions">
+                    <button type="submit" class="secondary" disabled>Enregistrer la proposition</button>
+                    <button type="button" class="primary" data-approve disabled>Valider l’analyse consolidée</button>
+                  </div>
+                </form>
+                <p role="status"></p>
+              </details>
               <div class="row">
                 <label>Nouvelle preuve <input id="evidenceFile" type="file" multiple /></label>
                 <button id="uploadEvidence" class="secondary" type="button">Verser et rattacher au contrôle</button>
@@ -634,11 +655,14 @@
           <section id="reportArtifacts" aria-labelledby="reportArtifactsHeading" hidden>
             <h3 id="reportArtifactsHeading">Documents de la version consultée</h3>
             <div class="reportActions" role="group" aria-label="Document affiché">
-              <button id="showAuditReport" class="secondary" type="button" aria-pressed="true">Rapport d’audit</button>
+              <button id="showAuditReport" class="secondary" type="button" aria-pressed="true">Rapport réglementaire</button>
+              <button id="showClientReport" class="secondary" type="button" aria-pressed="false">Rapport intermédiaire</button>
               <button id="showTechnicalDossier" class="secondary" type="button" aria-pressed="false">Dossier technique</button>
             </div>
             <div class="reportActions">
               <button id="printReport" class="secondary" type="button">Exporter le rapport en PDF</button>
+              <button id="printClientReport" class="secondary" type="button">Exporter le rapport intermédiaire en PDF</button>
+              <button id="downloadActionPlan" class="secondary" type="button">Exporter le plan d’actions XLSX</button>
               <button id="printTechnical" class="secondary" type="button">Exporter le dossier technique en PDF</button>
             </div>
             <details>
@@ -668,9 +692,9 @@
           <section id="clientEditionSection" aria-labelledby="clientEditionHeading" hidden>
             <h3 id="clientEditionHeading">Édition destinée à l’éditeur PA</h3>
             <p id="clientEditionLanguage"></p>
-            <p>Traduction sur l’appareil, sans facturation ni envoi du rapport à un service tiers.</p>
+            <p id="clientLocalTranslationDescription">Traduction sur l’appareil, sans facturation ni envoi du rapport à un service tiers.</p>
             <div class="reportActions">
-              <button id="translateClientEdition" class="secondary" type="button">Traduire localement le rapport et ses annexes</button>
+              <button id="translateClientEdition" class="secondary" type="button"><span id="clientTranslateLabel">Traduire localement le rapport et ses annexes</span></button>
               <button id="clientEditionPrint" class="secondary" type="button" hidden>Exporter l’édition client en PDF</button>
             </div>
             <p id="clientEditionStatus" role="status" class="status"></p>
@@ -686,7 +710,7 @@
             <form id="clientPublicationForm" class="reportDeposit">
               <label>Adresse professionnelle du destinataire <input id="clientPublicationEmail" type="email" maxlength="254" required></label>
               <label>PDF à partager <select id="clientPublicationPdf" required></select></label>
-              <label><input id="clientPublicationApproved" type="checkbox" required> Ce PDF est validé pour ce destinataire.</label>
+              <label><input id="clientPublicationApproved" type="checkbox" required> <span id="clientPublicationApprovalLabel">Ce PDF est validé pour ce destinataire.</span></label>
               <button type="submit">Créer une invitation</button>
             </form>
             <div id="clientPublicationDelivery" hidden>

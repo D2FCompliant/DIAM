@@ -88,3 +88,38 @@
 .d2fReport #pa-annex-4 th:nth-child(5) { width:30%; }
 .d2fReport .wideAuditAnnex .normativeCoverage th:nth-child(9),
 .d2fReport .wideAuditAnnex .normativeCoverage th:nth-child(10) { width:19%; }
+
+.clientInterim .clientControl { margin: .75rem 0; border-top: 1px solid #ccd3da; }
+.clientInterim .clientControl h3 { margin: .75rem 0 .4rem; }
+.clientInterim .clientControl dl { margin: 0; }
+.clientInterim .clientControl dl > div { display: grid; grid-template-columns: 23% minmax(0, 1fr); gap: .6rem; padding: .15rem 0; }
+.clientInterim .clientControl dt { font-weight: 700; }
+.clientInterim .clientControl dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print {
+  .clientInterim { font-size:8.5pt; line-height:1.31; }
+  .clientInterim .clientControl dl > div { display:block; }
+  .clientInterim .clientControl dt { display:inline; }
+  .clientInterim .clientControl dt::after { content:" · "; }
+  .clientInterim .clientControl dd { display:inline; margin:0; }
+  .clientInterim table { margin:7px 0 14px; font-size:8pt; }
+  .clientInterim th,.clientInterim td { padding:4px; }
+  .clientInterim tr { break-inside:auto; }
+  .clientInterim #client-actions th:nth-child(1) { width:15%; }
+  .clientInterim #client-actions th:nth-child(2) { width:8%; }
+  .clientInterim #client-actions th:nth-child(3) { width:13%; }
+  .clientInterim h3 { break-after: avoid; }
+}
+
+.clientInterim #client-cyber th:first-child,
+.clientInterim #client-lifecycle table:not(:first-of-type) th:first-child { width:23%; }
+.clientInterim #client-lifecycle table:first-of-type th:first-child { width:32%; }
+.d2fReport .technicalMatrix th:first-child { width:25%; }
+.d2fReport.paRegulatory #pa-annex-1 th:nth-child(1) { width:13%; }
+.d2fReport.paRegulatory #pa-annex-1 th:nth-child(2) { width:17%; }
+.d2fReport.paRegulatory #pa-annex-1 th:nth-child(3) { width:8%; }
+.d2fReport.paRegulatory #pa-annex-1 th:nth-child(4) { width:12%; }
+.d2fReport.paRegulatory #pa-annex-1 th:nth-child(5) { width:35%; }
+.d2fReport.paRegulatory #pa-annex-5 th:nth-child(1) { width:14%; }
+.d2fReport.paRegulatory #pa-annex-5 th:nth-child(2) { width:9%; }
+.d2fReport.paRegulatory #pa-annex-5 th:nth-child(3) { width:48%; }
+.d2fReport.paRegulatory #pa-annex-5 th:nth-child(4) { width:12%; }

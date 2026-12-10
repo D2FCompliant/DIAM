@@ -28,7 +28,8 @@ export async function validateReportDocument({db, tenantId, missionId, reportId,
   const [question] = await db.select("diam_questions",
     `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&id=eq.${questionId}&select=reference&limit=1`);
   return signatureControls.includes(question?.reference) &&
-    (kind !== "CLIENT_PDF" || (question.reference === "DGFiP-RAPPORT" && CLIENT_EDITIONS[editionLanguage(report)]));
+    (kind !== "CLIENT_PDF" || (question.reference === "DGFiP-RAPPORT" && (CLIENT_EDITIONS[editionLanguage(report)] ||
+      editionLanguage(report) === "fr" && Boolean(report.payload?.report_contract?.client_interim))));
 }
 
 export async function recordReportDocument({db, tenantId, missionId, reportId, kind, who, evidence}) {

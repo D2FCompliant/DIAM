@@ -1,3 +1,4 @@
+import { clientReportHtml } from "./report-client.mjs";
 import {auditReportHtml,technicalDossierHtml} from './audit-report.mjs';
 import {CYBER_TITLE,assessCyber} from './cyber.mjs';
 import {hasAuditWork} from './audit-guide.mjs';
@@ -46,11 +47,15 @@ function cyberReportResult(test) {
 }
 
 export function structuredReportHtml(out,kind='audit') {
+  if(kind==='client')return clientReportHtml(out);
   if(kind==='technical')return technicalDossierHtml(out);
   if(out.template?.id==='D2F-AUDIT-STRUCTURED'||/Audit personnalisé|RLF-C:SC/.test(out.mission?.referential_version||''))return auditReportHtml(out);
   const {mission={},client={},chain=[],client_replies:replies=[],evidences=[],lifecycle={},release={}}=out;
   const template=out.template||REPORT_TEMPLATE;
+  const currentAnalysis = r=>r.consolidated_analysis?.observation || r.analyse_auditeur;
+  const currentRecommendation = r=>r.consolidated_analysis?.recommendation || r.recommandation;
   const interim = template.version === '1.8.0' ? out.interim || {} : null;
+  const regulatory = Boolean(out.report_contract?.client_interim);
   const campaignProgress = Boolean(interim) || template.version === '1.7.0';
   const editorialLifecycle = campaignProgress || template.version === '1.6.0';
   const concise = editorialLifecycle || template.version === '1.5.0';
@@ -136,8 +141,8 @@ export function structuredReportHtml(out,kind='audit') {
     return words.slice(0,end>0?end:size)+'…';
   };
   const summary = progressLabels ? [...new Set(chain.map(controlResult))].map(label=>[label,chain.filter(r=>controlResult(r)===label).length]) : reportSummary(chain);
-  return `<article class="d2fReport${progressLabels ? ' paProgressReport' : ''}${compactAnnexes ? ' paLandscapeAnnexes' : ''}">
-  <section class="reportCover"><p class="reportBrand">D2F COMPLIANT</p><h1>${interim?'Rapport intermédiaire d’audit de conformité réglementaire':'Rapport d’audit de conformité réglementaire'}</h1><p class="reportSubtitle">PLATEFORME AGRÉÉE — ${demo?'DÉMONSTRATION FICTIVE — NON OPPOSABLE':interim?'RAPPORT INTERMÉDIAIRE À VALIDER PAR L’AUDITEUR':editorialLifecycle?'VERSION DE TRAVAIL — VALIDATION ET SIGNATURE REQUISES':'DOSSIER D’AUDIT — À REVOIR ET SIGNER'}</p>
+  return `<article class="d2fReport${progressLabels ? ' paProgressReport' : ''}${compactAnnexes ? ' paLandscapeAnnexes' : ''}${regulatory ? ' paRegulatory' : ''}">
+  <section class="reportCover"><p class="reportBrand">D2F COMPLIANT</p><h1>${regulatory?'Rapport réglementaire d’audit de conformité':interim?'Rapport intermédiaire d’audit de conformité réglementaire':'Rapport d’audit de conformité réglementaire'}</h1><p class="reportSubtitle">PLATEFORME AGRÉÉE — ${demo?'DÉMONSTRATION FICTIVE — NON OPPOSABLE':regulatory?'VERSION DE TRAVAIL — VALIDATION ET SIGNATURE REQUISES':interim?'RAPPORT INTERMÉDIAIRE À VALIDER PAR L’AUDITEUR':editorialLifecycle?'VERSION DE TRAVAIL — VALIDATION ET SIGNATURE REQUISES':'DOSSIER D’AUDIT — À REVOIR ET SIGNER'}</p>
   ${table(['Identification','Dossier'],[
     ['Entité auditée',client.name||'Non renseignée'],['Référence mission',mission.number||mission.id],['Rapport',report.report_number||'Aperçu'],
     ['Programme','PA / DGFiP'],...(interim ? [
@@ -149,7 +154,7 @@ export function structuredReportHtml(out,kind='audit') {
       ['Modèle',`${template.id} v${template.version}`],['Généré le / par',`${generatedAt||'—'} / ${report.generated_by||out.generated_by||'—'}`],
       ['Version DIAM',`${release.version||'—'} · ${release.buildCommit||'—'}`]
     ])
-  ])}<p class="reportNotice">${demo?'Les données de cette mission sont des exemples. Ce document ne certifie aucune plateforme réelle.':interim?'Version intermédiaire de travail. La communication au client est soumise à validation par l’auditeur. Le rapport final sera signé électroniquement.':'Document généré à partir des enregistrements de la mission. La revue, le jugement professionnel et la signature de l’auditeur restent nécessaires avant transmission.'}</p></section>
+  ])}<p class="reportNotice">${demo?'Les données de cette mission sont des exemples. Ce document ne certifie aucune plateforme réelle.':regulatory?'Rapport réglementaire et annexes. La revue, l’approbation et la signature de l’auditeur précèdent la remise à la DGFiP.':interim?'Version intermédiaire de travail. La communication au client est soumise à validation par l’auditeur. Le rapport final sera signé électroniquement.':'Document généré à partir des enregistrements de la mission. La revue, le jugement professionnel et la signature de l’auditeur restent nécessaires avant transmission.'}</p></section>
   ${extended ? `<nav class="reportContents" aria-label="Sommaire du rapport"><h2>Sommaire</h2>
   <h3>Rapport</h3>${contents(sections,'chapter',i=>`${i+1}.`)}
   <h3>Annexes</h3>${contents(annexes,'annex',i=>`${String.fromCharCode(65+i)}.`)}</nav>` : ''}
@@ -170,7 +175,7 @@ export function structuredReportHtml(out,kind='audit') {
   ${table(['Étape','Traçabilité attendue'],[['Cadrage','Périmètre, période, référentiels versionnés et exclusions motivées'],['Collecte','Identifiant de pièce, fichier original, déposant, date et SHA-256'],['Tests','Scénario, attendu, observation, acteur, événements et pièces sources'],['Constats','Contrôle, qualification, risque et recommandation de l’auditeur'],['Contradictoire','Réponse datée, traduction française, correction et contre-test'],['Décision','Analyse de l’auditeur, limites, revue et signature']])}
   ${interim ? p('Les pièces documentaires établissent ce qui est décrit. Les preuves d’exécution étayent les résultats observés. Une demande de pièce peut rester ouverte indépendamment de la qualification d’un constat d’audit.') : ''}
   <p>Une empreinte enregistrée atteste l’identité des octets lors du dépôt ; elle ne démontre à elle seule ni la véracité des observations, ni un archivage probant, ni une signature.</p></section>
-  <section class="reportSection" id="pa-chapter-4"><h2>4. Résultats par domaine</h2>${groups.map(g=>{const rows=chain.filter(r=>domain(r)===g);return `<h3>${esc(g)}</h3>${table(['Contrôle','Résultat','Observation / limite'],rows.map(r=>[r.reference,controlResult(r),(concise?shorten(r.report_limitation||r.synthese_constat||r.analyse_auditeur,175):r.report_limitation||r.analyse_auditeur||r.synthese_constat)]))}`;}).join('')}</section>
+  <section class="reportSection" id="pa-chapter-4"><h2>4. Résultats par domaine</h2>${groups.map(g=>{const rows=chain.filter(r=>domain(r)===g);return `<h3>${esc(g)}</h3>${table(['Contrôle','Résultat','Observation / limite'],rows.map(r=>[r.reference,controlResult(r),(concise?shorten(r.report_limitation||r.consolidated_analysis?.observation||r.synthese_constat||r.analyse_auditeur,175):r.report_limitation||currentAnalysis(r)||r.synthese_constat)]))}`;}).join('')}</section>
   <section class="reportSection" id="pa-chapter-5"><h2>5. Audit des cycles de vie de la facture</h2><h3>5.1 Objet et exigence de contrôle</h3><p>Évaluer les statuts obligatoires et les statuts facultatifs déclarés, leur production, réception, transmission, restitution au SI, les acteurs, transitions, rejeux et traces. Un statut obligatoire doit pouvoir être traité lorsque son événement est applicable ; tous les statuts ne se produisent pas sur chaque facture.</p>${p(dossier?.scope)}
   <h3>5.2 Statuts obligatoires</h3>${table(['Code','Statut','Nature','Périmètre','Résultat','Justification / manque','Pièces'],STATUSES.filter(s=>s.mandatory).map(statusRow))}
   <h3>5.3 Statuts facultatifs</h3><p>Chaque statut déclaré implémenté fait l’objet d’une observation documentée. Les statuts non proposés sont distingués des fonctions auditées. Une déclaration, un modèle vide ou une preuve synthétique ne vaut pas démonstration.</p>
@@ -202,13 +207,13 @@ export function structuredReportHtml(out,kind='audit') {
   <section class="reportSection" id="pa-chapter-9"><h2>9. Conclusion</h2>${p(editorialLifecycle ? opinion : `${opinion} — ${out.result?.reason||''}`)}${p(editorialLifecycle ? lifecycleProgress : `Cycles de vie : ${lifecycleConclusion} ; travaux et limites au chapitre 5.`)}
   ${interim ? '<h3>9.1 Plan d’actions consolidé</h3>'+table(['Priorité','Exigence','Action attendue'],(interim.action_plan||[]).map(row=>[row.priority,row.reference,row.action])) : '<h3>9.1 Points restant à solder</h3>'}${concise ? p(`${pending.length} contrôles restent à solder. Les actions et preuves attendues sont détaillées à l’annexe E et dans le dossier technique.`) : table(['Contrôle','Action / limite'],pending.map(r=>[r.reference,r.report_limitation||r.recommandation||r.preuves_attendues]))}
   <h3>9.2 Revue et signature</h3>${interim ? p('L’auditeur valide l’édition intermédiaire avant communication de travail au client. La signature électronique porte sur la version finale approuvée.') : editorialLifecycle ? p('Validation du rapport et signature électronique en attente. La signature devra porter sur le PDF approuvé de cette version.') : p('L’opinion calculée est une aide à la revue. La décision et la signature de l’auditeur portent sur cette version du rapport et son dossier de preuves. Aucune signature ni certification n’est créée par la génération du document.')}</section>
-  <section class="reportSection reportAnnex" id="pa-annex-1"><h2>Annexe A — Matrice complète des contrôles</h2>${table(['Référence / intitulé','Critère / source','Niveau','Résultat','Constat','Pièces'],chain.map(r=>[`${r.reference} — ${r.question}`,`${r.attendu_dgfip}\n${r.source||''}`,r.qualification_retenue,`${controlResult(r)}${r.report_limitation?' — '+r.report_limitation:''}`,`${r.constat} ${r.synthese_constat}${concise&&r.analyse_auditeur?'\n\n'+r.analyse_auditeur:''}`,r.preuves_associees]))}</section>
+  <section class="reportSection reportAnnex" id="pa-annex-1"><h2>Annexe A — Matrice complète des contrôles</h2>${table(['Référence / intitulé','Critère / source','Niveau','Résultat','Constat','Pièces'],chain.map(r=>[`${r.reference} — ${r.question}`,`${r.attendu_dgfip}\n${r.source||''}`,r.qualification_retenue,`${controlResult(r)}${r.report_limitation?' — '+r.report_limitation:''}`,`${r.constat} ${r.synthese_constat}${concise&&currentAnalysis(r)?'\n\n'+currentAnalysis(r):''}`,r.preuves_associees]))}</section>
   <section class="reportSection reportAnnex" id="pa-annex-2"><h2>Annexe B — Bordereau des pièces et empreintes</h2>${table(editorialLifecycle?['Pièce / fichier','Contrôles','Date de dépôt','SHA-256']:['Pièce / fichier','Contrôles','Déposé le / par','SHA-256 complet','Archivage'],evidences.map(e=>[`${e.number} — ${e.original_name}`,chain.filter(r=>r.evidence_ids?.includes(e.id)).map(r=>r.reference).join(', ')||'Pièce transverse non rattachée',editorialLifecycle?(e.uploaded_at||'').slice(0,10):`${e.uploaded_at||''} / ${e.uploaded_by||''}`,e.sha256,...(editorialLifecycle?[]:[`${e.archive_status||'Non renseigné'} ${e.archive_id||''}`])]))}</section>
   <section class="reportSection reportAnnex" id="pa-annex-3"><h2>Annexe C — Matrice de couverture cybersécurité</h2>${table(['Domaine / exigence','Références','Applicabilité','Conclusion','Observation','Éléments à solder','Preuves'],cyberRows())}${table(['Domaine','Action attendue','Responsable','Échéance','Revue'],ca.tests.map(t=>[t.title,t.recommendation,t.owner,t.due_date,`${t.reviewer||''} ${t.reviewed_at||''}`]))}</section>
   <section class="reportSection reportAnnex" id="pa-annex-4"><h2>Annexe D — Matrice des tests de cycle de vie</h2>${compactAnnexes ? table(['Cas','Attendu','Résultat retenu','Observé','Détails et éléments à solder','Pièces sources'],lifecycleRows()) : assessment.tests.map(t=>`<h3>${esc(t.id)} — ${esc(t.title)}</h3>${table(['Champ','Valeur'],[['Attendu',t.expected],['Résultat déclaré / retenu',`${resultLabel(t.result)} / ${resultLabel(t.effective)}`],['Observé',t.observed],['Situation / déclencheur',`${t.initial_state||''} / ${t.trigger||''}`],['Acteur',t.actor],['Facture / corrélation',`${t.invoice_id||''} / ${t.correlation_id||''}`],['Message / horodatage',`${t.message_id||''} / ${t.timestamp||''}`],['Transitions',`${t.previous_status||''} → ${t.next_status||''} ; ${t.transition_rule||''}`],['Réception / restitution SI',`${t.reception||''} / ${t.si_restitution||''}`],['Rejeu / hors ordre',`${t.replay||''} / ${t.out_of_order||''}`],['Journal',t.journal_reference],['Pièces sources',proofNames(t.evidence_ids)],['SHA-256 payload',t.payload_sha256],['Exclusion / manques',t.exclusion||t.justification||t.missing.join(' ; ')]])}`).join('')}</section>
   ${extended ? `<section class="reportSection reportAnnex" id="pa-annex-5"><h2>Annexe E — Constats, contradictoire et contre-audits</h2>
   ${table(['Contrôle / constat','Qualification / état','Constat et recommandation','Correction et contre-test','Pièces'],chain.filter(r=>r.constat).map(r=>[
-    [`${r.reference} — ${r.constat}`,compactAnnexes&&r.auditeur_constat?`Auditeur : ${r.auditeur_constat}`:''].filter(Boolean).join('\n'),`${r.qualification_retenue} / ${r.statut_constat}`,[r.synthese_constat,r.recommandation].filter(Boolean).join('\n'),
+    [`${r.reference} — ${r.constat}`,compactAnnexes&&r.auditeur_constat?`Auditeur : ${r.auditeur_constat}`:''].filter(Boolean).join('\n'),`${r.qualification_retenue} / ${r.statut_constat}`,[r.consolidated_analysis?.observation || r.synthese_constat,currentRecommendation(r)].filter(Boolean).join('\n'),
     [r.actions_correctives,r.commentaire_cloture].filter(Boolean).join('\n'),r.preuves_associees
   ]))}
   <h3>Réponses au contradictoire</h3>${table(['Constat','Date','Original','Traduction française validée','Pièce'],replies.map(r=>[
@@ -223,7 +228,7 @@ export function structuredReportHtml(out,kind='audit') {
   <footer>D2F Compliant · Audit &amp; Compliance · ${esc(report.report_number||'Aperçu')}${editorialLifecycle?'':` · modèle ${template.version}`}</footer></article>`;
 }
 export function standaloneReport(out, css='',kind='audit') {
-  const suffix=kind==='technical'?'Dossier technique':'Rapport d’audit';
+  const suffix=({technical:'Dossier technique',client:'Rapport intermédiaire client'})[kind] || 'Rapport d’audit';
   const number = String(out.report?.report_number || '').match(/^RAP-\d{4}-[A-F\d]{8}$/)?.[0] || 'DIAM';
   const printReference = `@media print { @page { @bottom-left { content:"${number}"; font:8pt Arial,sans-serif; color:#617486; } } .d2fReport footer { display:none; } }`;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(out.report?.report_number||'DIAM')} - ${suffix}</title><style>${css}

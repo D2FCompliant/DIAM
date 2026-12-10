@@ -21,6 +21,22 @@ const englishTerms = [
 const englishLabels = new Map([
   ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
   ["Sommaire", "Contents"],
+  ["Identification, périmètre et référentiels", "Identification, scope and audit criteria"],
+  ["Synthèse exécutive et priorités", "Executive summary and priorities"],
+  ["Résultats des exigences", "Results by requirement"],
+  ["Conclusion et validation de l’auditeur", "Conclusion and auditor approval"],
+  ["Constat consolidé", "Consolidated audit finding"],
+  ["Contradictions recensées", "Conflicting evidence or statements"],
+  ["Écarts nouveaux", "New findings"],
+  ["Décision de l’auditeur", "Auditor’s decision"],
+  ["Criticité intrinsèque", "Inherent requirement criticality"],
+  ["Qualification de l’écart", "Finding classification"],
+  ["Couverture probatoire", "Evidence coverage"],
+  ["Preuves complémentaires attendues", "Additional evidence required"],
+  ["Conditions de clôture", "Closure criteria"],
+  ["Traces réelles de production examinées", "Production traces examined"],
+  ["Démonstration supervisée", "Witnessed demonstration"],
+  ["Test exécuté par l’auditeur", "Test performed by the auditor"],
   ["Périmètre et référentiels", "Scope and audit criteria"],
   ["Périmètre", "Scope"],
   ["Période prévisionnelle de la mission", "Planned audit schedule"],
@@ -61,7 +77,7 @@ const englishLabels = new Map([
 ]);
 
 // These tokens are copied from the French source or the saved mission, never from a model result.
-const literalReferences = /https?:\/\/[^\s<>"')]+|\b[\wÀ-ÿ][\wÀ-ÿ.-]*\.(?:pdf|json|csv|xlsx|xls|docx|xml|zip|txt)\b|\b(?:RAP|MIS|CST|EVD)-\d{4}-[A-F\d]{8}\b|\b(?:DGFiP-[A-Z\d.-]+|XP\s+Z\s?12-01[234]|(?:ISO(?:\/IEC)?|EN)\s+\d{4,5}(?::\d{4})?|EX-\d+(?:\.\d+)+|(?:CYB|CDV|PAY|AXE|NEG|REJ|PAR)-\d+|Factur-X|SecNumCloud|Chorus Pro|Peppol|Bleu|DGFiP)\b|\b[A-F\d]{64}\b/giu;
+const literalReferences = /https?:\/\/[^\s<>"')]+|\b[\wÀ-ÿ][\wÀ-ÿ.-]*\.(?:pdf|json|csv|xlsx|xls|docx|xml|zip|txt|md|log|yaml|yml|eml|png|html|msg)\b|\b(?:RAP|MIS|CST|EVD|ACT)-\d{4}-[A-F\d]{8}\b|\b(?:DGFiP-[A-Z\d.-]+|XP\s+Z\s?12-01[234]|(?:ISO(?:\/IEC)?|EN)\s+\d{4,5}(?::\d{4})?|EX-\d+(?:\.\d+)+|(?:CYB|CDV|PAY|AXE|NEG|REJ|PAR)-\d+|REQ[\s_.-]+[\w.-]+|Factur-X|SecNumCloud|Chorus Pro|Peppol|Bleu|DGFiP|AS4|SFTP|CDAR|Azure Files|MySQL|ADEMICO)\b|\b[A-F\d]{64}\b/giu;
 const exactRegExp = value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const badEnglish = [
   [/\bprobation(?:ary)? (?:chain|channel)\b/gi,"audit evidence chain"],

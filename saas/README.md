@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.21.0 — Restitution et consolidation des audits PA
+
+- Depuis une version enregistrée, ouvrir le rapport réglementaire, l’édition intermédiaire ou le dossier technique. Exporter le plan d’actions XLSX de cette version.
+- Sur un contrôle, ouvrir **Consolider l’analyse de plusieurs lots**, qualifier les preuves rattachées, enregistrer la proposition puis valider la rédaction. DIAM conserve les étapes de revue et reproduit la décision de conformité enregistrée.
+- Pour une édition en langue étrangère, relire le PDF généré, vérifier les références et confirmer cette revue au moment de l’invitation client.
+
+Support D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.20.0 — Ajout de pièces en cours d’audit (2026-12-10)
 
 Dans l’en-tête de la mission, **Ajouter des pièces à cet audit** ouvre le dépôt

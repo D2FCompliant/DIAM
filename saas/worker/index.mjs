@@ -1,3 +1,4 @@
+import { APPROVED, CONSOLIDATION, PROPOSED, approvedAnalysis, consolidationState, coverageCategories, readConsolidation } from "./consolidation.mjs";
 import {handleClientPortal,manageClientPublication} from "./client-portal.mjs";
 import {readInterimDetails} from "../public/report-interim.mjs";
 import translationModels from "../public/translation-models.json" with {type:"json"};
@@ -26,13 +27,13 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.20.0",
-  release: "Ajout de pièces en cours d’audit",
+  version: "1.21.0",
+  release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
   releasedAt: "2026-12-10",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
-  lastChange: "Invitation révocable pour consulter le PDF publié, répondre aux écarts et déposer des preuves"
+  lastChange: "Restitution versionnée et revue des consolidations"
 };
 
 const D2F_BUSINESS_SUITE = {
@@ -1604,6 +1605,7 @@ async function auditChain(db, tenantId, missionId, loadedEvidence) {
       conduite_audit: applicability.language,
       qualification_base: q.base_qualification,
       qualification_retenue: f?.retained_qualification || q.base_qualification,
+      qualification_ecart:f?.retained_qualification || "",
       methode_verification: q.verification_method,
       preuves_attendues: q.expected_evidence,
       checklist: evidenceChecklist(q.expected_evidence),
@@ -1616,6 +1618,7 @@ async function auditChain(db, tenantId, missionId, loadedEvidence) {
       auditeur_constat: auditorByFinding.get(f?.id) || "",
       statut_constat: f?.status || "",
       non_conformites: relatedNc.map((n) => `${n.number} [${n.status}] ${n.title}`).join(" | "),
+      registered_actions: relatedActions.map(({number,action,priority,owner,due_date,status,verification_comment})=>({number,action,priority,owner,due_date,status,verification_comment})),
       actions_correctives: relatedActions.map((a) => `${a.number} [${a.status}] ${a.action}`).join(" | "),
       preuves_associees: allProofs
     };
@@ -1646,8 +1649,8 @@ async function ensureMissionRubrics(db,tenantId,missionId){
   }
 }
 
-async function normativeMatrix(db,tenantId,missionId){
-  await ensureMissionRubrics(db,tenantId,missionId);
+async function normativeMatrix(db,tenantId,missionId,{initialise=true}={}){
+  if(initialise) await ensureMissionRubrics(db,tenantId,missionId);
   const rubrics=await db.select('diam_audit_rubrics',`?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&order=reference.asc`);
   const rubricIds=rubrics.map(r=>r.id);
   const obligations=rubricIds.length?await selectAll(db,'diam_rubric_obligations',`?tenant_id=eq.${tenantId}&rubric_id=in.(${rubricIds.join(',')})`):[];
@@ -2103,6 +2106,54 @@ async function handleApi(request, env) {
     await missionIdFromFinding(db, tenant.id, id, currentUser);
     const b = await readBody(request);
     return json(await db.upsert("diam_finding_evidences", { finding_id: id, evidence_id: b.evidence_id }, "finding_id,evidence_id"), 201);
+  }
+
+  const consolidation = path.match(/^\/api\/questions\/([a-f0-9-]{36})\/consolidation$/i);
+  if (consolidation && ["GET","POST"].includes(request.method)) {
+    const question = consolidation[1];
+    const missionId = await missionIdFromQuestion(db, tenant.id, question, currentUser);
+    const scope = `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&object_type=eq.${CONSOLIDATION}&object_id=eq.${question}&order=created_at.desc,id.desc`;
+    const events = await selectAll(db,"diam_audit_events",scope);
+    const {approval, proposal} = consolidationState(events);
+    const chain = await auditChain(db,tenant.id,missionId);
+    const control = chain.find(row=>row.question_id === question);
+    const {preuves_associees,actions_correctives,...stableControl} = control;
+    const baselineState = {...stableControl,evidence_ids:[...control.evidence_ids].sort(),
+      preuves:[...control.preuves].sort((a,b)=>a.id.localeCompare(b.id)),
+      registered_actions:[...control.registered_actions].sort((a,b)=>a.number.localeCompare(b.number))};
+    const baseline = await sha256(new TextEncoder().encode(canonical(baselineState)));
+    const parent = approval?.id || null;
+    if (request.method === "GET") {
+      const batches = await selectAll(db,"diam_audit_events",
+        `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&object_type=eq.DOSSIER_REVIEW&event_type=eq.DOSSIER_REVIEW_COMPLETED&order=created_at.desc,id.desc`);
+      const suggestions = batches.flatMap(batch=>(batch.details?.result?.items || [])
+        .filter(item=>item.id===question || item.id===control.reference || item.reference===control.reference)
+        .map(item=>({date:batch.created_at,phase:batch.details.phase,observation:item.proposal?.observation || item.finding,
+          recommendation:item.proposal?.recommendation || "",expected_evidence:item.evidence_request || "",
+          closure_criteria:item.proposal?.countertest || item.test || ""})))
+        .filter(item=>typeof item.observation==="string" && item.observation.trim());
+      return json({approval,proposal,baseline,proofs:control.preuves,categories:coverageCategories,suggestions});
+    }
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== url.origin) throw new HttpError("Origine de la demande invalide.",403);
+    const body = await readBody(request);
+    const event = {tenant_id:tenant.id,mission_id:missionId,actor:who,object_type:CONSOLIDATION,object_id:question};
+    if (body.intent === "propose") {
+      if (body.baseline !== baseline) throw new HttpError("Le contrôle a changé. Recharge les éléments avant de proposer une consolidation.",409);
+      const saved = await db.insert("diam_audit_events",{...event,event_type:PROPOSED,
+        details:{reference:control.reference,baseline,parent,analysis:readConsolidation(body,control)}});
+      return json(saved,201);
+    }
+    if (body.intent !== "approve") throw new HttpError("Action de revue invalide.",400);
+    if (approval?.details.proposal_id === body.proposal_id) return json(approval);
+    if (!proposal || proposal.id !== body.proposal_id || proposal.details.baseline !== baseline || proposal.details.parent !== parent)
+      throw new HttpError("La proposition est périmée. Relis les éléments puis enregistre une nouvelle proposition.",409);
+    const digest = await sha256(new TextEncoder().encode(`${tenant.id}/${missionId}/${question}/${parent || "first"}`));
+    const id = digest.slice(0,32).replace(/^(........)(....)(....)(....)(............)$/,"$1-$2-$3-$4-$5");
+    const saved = await db.insertIfAbsent("diam_audit_events",{...event,id,event_type:APPROVED,
+      details:{...proposal.details,proposal_id:proposal.id}},"id");
+    if (!saved) throw new HttpError("Une consolidation vient d’être validée sur ce contrôle. Recharge la revue.",409);
+    return json(saved,201);
   }
 
   const findingReviews = path.match(/^\/api\/findings\/([a-f0-9-]{36})\/reviews$/i);
@@ -2753,7 +2804,7 @@ async function handleApi(request, env) {
     const mission = (await db.select("diam_missions", `?id=eq.${b.mission_id}&tenant_id=eq.${tenant.id}`))[0] || {};
     const client = mission.client_id ? (await db.select("diam_clients", `?id=eq.${mission.client_id}&tenant_id=eq.${tenant.id}`))[0] || {} : {};
     const clientReplies = await db.select("diam_client_replies", `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=submitted_at.desc`);
-    const evidenceRows = await db.select("diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=uploaded_at.desc`);
+    const evidenceRows = await selectAll(db,"diam_evidences", `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=uploaded_at.desc,id.desc`);
     const lifecycleQuestion = chain.find(r => r.reference === "DGFiP-3.9");
     const lifecycle = lifecycleQuestion ? await readLifecycle(db, tenant.id, b.mission_id, lifecycleQuestion.question_id, evidenceRows) : null;
     let readinessChain=lifecycle?applyLifecycleGate(chain,lifecycle):chain;
@@ -2779,14 +2830,28 @@ async function handleApi(request, env) {
     const planEvent=await lastAuditPreparation(db,tenant.id,b.mission_id);
     const preparation=planEvent?.details?.plan||{};
     if(planEvent&&await sha256(new TextEncoder().encode(canonical(preparation)))!==planEvent.details.sha256)return json({error:'Intégrité du plan d’audit non vérifiée : rapport interrompu.'},409);
-    const reviews=await db.select('diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&object_type=eq.DOSSIER_REVIEW&event_type=eq.DOSSIER_REVIEW_COMPLETED&order=created_at.desc&limit=200`);
+    const reviews=await selectAll(db,'diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&object_type=eq.DOSSIER_REVIEW&event_type=eq.DOSSIER_REVIEW_COMPLETED&order=created_at.desc,id.desc`);
+    const documentary_review_history = reviews.map(e=>({id:e.object_id,created_at:e.created_at,...e.details}));
     const phases=new Set();const documentary_reviews=reviews.filter(e=>{if(phases.has(e.details.phase))return false;phases.add(e.details.phase);return true;}).map(e=>({id:e.object_id,created_at:e.created_at,...e.details}));
     const historyRows=await selectAll(db,'diam_audit_events',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=created_at.asc`);
+    for (const [matrix, eventType] of [[lifecycle,"LIFECYCLE_REVIEW_VALIDATED"],[cyber,"CYBER_REVIEW_VALIDATED"]]) {
+      if (!matrix?.evidence?.sha256) continue;
+      matrix.validations = historyRows.filter(event=>event.object_type==="EVIDENCE" && event.object_id===matrix.evidence.id &&
+        event.event_type===eventType && event.details?.version_sha256===matrix.evidence.sha256)
+        .map(({actor,created_at,details})=>({actor,created_at,...details}));
+    }
     const audit_history=await Promise.all(historyRows.map(async e=>({id:e.id,created_at:e.created_at,actor:e.actor,event_type:e.event_type,object_type:e.object_type,object_id:e.object_id,details_sha256:await sha256(new TextEncoder().encode(canonical(e.details||{})))})));
-    const rubrics=await normativeMatrix(db,tenant.id,b.mission_id);
+    const rubrics=await normativeMatrix(db,tenant.id,b.mission_id,{initialise:false});
+    const consolidation_history = historyRows.filter(event=>event.object_type===CONSOLIDATION).reverse();
+    const reportingChain = chain.map(row=>approvedAnalysis(row,consolidation_history.filter(event=>event.object_id===row.question_id)));
+    const matrix_versions = evidenceRows.flatMap(({original_name,question_id,number,uploaded_at,sha256})=>{
+      const kind = original_name===LIFECYCLE_FILE && question_id===lifecycleQuestion?.question_id ? "lifecycle"
+        : original_name===CYBER_FILE && question_id===cyberQuestion?.question_id ? "cyber" : "";
+      return kind ? [{kind,original_name,number,uploaded_at,sha256}] : [];
+    });
     const finding_reviews = historyRows.filter(event => event.event_type === "FINDING_COUNTER_AUDIT_RECORDED")
       .map(({id, created_at, actor, object_id, details}) => ({id, created_at, actor, object_id, details}));
-    const reportPayload = { interim,documents,preparation,documentary_reviews,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const reportPayload = { interim,documents,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

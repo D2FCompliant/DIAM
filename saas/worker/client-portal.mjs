@@ -57,11 +57,15 @@ export async function manageClientPublication({request,db,env,tenant,who,ensureM
   const isFrench = editionLanguage(report) === "fr";
   const file = files.find(f=>f.id===body.evidence_id && (isFrench ? ["CLIENT_PDF","SIGNED_PDF"].includes(f.kind) : f.kind==="CLIENT_PDF"));
   if (!file) throw failure("Dépose l’édition client relue de cette version avant publication.",400);
-  await readPublishedPdf(db,scope,file.id);
+  const needsReview = Boolean(report.payload?.report_contract?.client_interim) && !isFrench;
+  if (needsReview && body.terminology_review_confirmed !== true)
+    throw failure("Confirme la relecture terminologique du PDF et la vérification des références avant diffusion.",400);
+  const published = await readPublishedPdf(db,scope,file.id);
   const id = crypto.randomUUID();
   const code = crypto.randomUUID().replaceAll("-","");
   const expires_at = new Date(Date.now()+duration*1000).toISOString();
   const details = {email,expires_at,report_id:report.id,report_number:report.report_number,evidence_id:file.id,
+    ...(needsReview ? {terminology_review:{actor:who,sha256:published.file.sha256,reviewed_at:new Date().toISOString()}} : {}),
     code_hash:await sign(env.DIAM_SESSION_SECRET,`portal-code|${id}|${code}`)};
   await logEvent(db,scope,who,issued,id,details);
   return json({email,expires_at,report_number:report.report_number,link:`${url.origin}/client.html?invite=${id}`,code},201);
@@ -90,8 +94,8 @@ async function readPublishedPdf(db,scope,evidenceId) {
 
 function sharedFindings(report) {
   return (report.payload?.chain || []).filter(row=>uuid.test(row.constat_id || "")).map(r=>({
-    id:r.constat_id, number:r.constat, reference:r.reference, title:r.question, summary:r.synthese_constat,
-    recommendation:r.recommandation, severity:r.qualification_retenue, status:r.statut_constat
+    id:r.constat_id, number:r.constat, reference:r.reference, title:r.question, summary:r.consolidated_analysis?.observation || r.synthese_constat,
+    recommendation:r.consolidated_analysis?.recommendation || r.recommandation, severity:r.qualification_retenue, status:r.statut_constat
   }));
 }
 
