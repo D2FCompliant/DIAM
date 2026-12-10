@@ -175,6 +175,17 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.20.0 — Ajout de pièces en cours d’audit (2026-12-10)
+
+Dans l’en-tête de la mission, **Ajouter des pièces à cet audit** ouvre le dépôt
+avec le type « Autre document complémentaire ». Sélectionner les fichiers ou le
+ZIP, puis **Ajouter les pièces**. Le dépôt conserve les documents et leur
+classement s’ils sont déjà présents, et ajoute les contenus différents comme
+pièces distinctes. Les propositions de revue peuvent être conservées parmi les
+documents de mission. Le rattachement s’effectue depuis le contrôle concerné.
+
+Support D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.19.1 — Formats opérationnels du portail (2026-12-09)
 
 - Une preuve déjà présente dans la mission est rattachée à la réponse et au constat par son empreinte, sans nouvelle copie.

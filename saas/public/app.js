@@ -85,10 +85,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.19.1",
-  release: "Bilan des travaux sur les cycles de vie",
+  version: "1.20.0",
+  release: "Ajout de pièces en cours d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.19.1",
+  buildCommit: "local-v1.20.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -394,7 +394,21 @@ function bindEvents() {
   }, "reportStatus");
   $("downloadReport").onclick=()=>downloadArtifact('audit');
   $("downloadTechnical").onclick=()=>downloadArtifact('technical');
-  $("uploadAuditDocument").onclick = () => run(uploadAuditDocument, "documentStatus");
+  $("addMissionLot").onclick = () => {
+    if (!state.missionId || showTab("documents") === false) return;
+    $("auditDocumentType").value = "OTHER";
+    setStatus("Choisis les fichiers ou le ZIP, puis clique sur « Ajouter les pièces ».", "info", "documentStatus");
+    $("auditDocumentFile").focus();
+  };
+  $("uploadAuditDocument").onclick = async () => {
+    const button = $("uploadAuditDocument");
+    button.disabled = true;
+    try {
+      await run(() => uploadAuditDocument({ preserveExisting: true }), "documentStatus");
+    } finally {
+      button.disabled = false;
+    }
+  };
   $("uploadAndAnalyzeDocument").onclick = () => run(uploadAndAnalyzeDocument, "documentStatus");
   $("analyzeAuditDocument").onclick = () => run(analyzeAuditDocument, "documentStatus");
   $("promoteSuggestion").onclick = () => run(promoteSuggestion, "documentStatus");
@@ -485,7 +499,7 @@ function prepareMissionDocuments() {
   const mission = state.missions.find((item) => item.id === state.missionId);
   $("auditDocumentType").value = "QUALITY";
   showTab("documents");
-  setStatus(`Documents mission ${mission?.number || ""} : choisis Qualité, Technique, Sécurité, Dossier DGFiP, Export D2F ou Autre, puis “Déposer dans la mission”. Ces pièces seront rattachées uniquement à cet audit.`, "info", "documentStatus");
+  setStatus(`Documents mission ${mission?.number || ""} : choisis Qualité, Technique, Sécurité, Dossier DGFiP, Export D2F ou Autre, puis « Ajouter les pièces ». Ces pièces seront rattachées uniquement à cet audit.`, "info", "documentStatus");
   $("auditDocumentFile")?.focus();
 }
 
@@ -1027,12 +1041,14 @@ function renderClientFacts() {
     $("activeMissionLabel").textContent = "Aucune mission ouverte";
     $("changeActiveMission").textContent = "Choisir un audit";
     $("editMissionContext").hidden = true;
+    $("addMissionLot").hidden = true;
     box.innerHTML = `<p class="muted">Ouvre une mission pour afficher la fiche client, le statut du dossier DGFiP et le périmètre déclaré.</p>`;
     return;
   }
   $("activeMissionLabel").textContent = `${mission.number} · ${mission.client_name || mission.title}`;
   $("changeActiveMission").innerHTML = 'Changer d’audit <span aria-hidden="true">↗</span>';
   $("editMissionContext").hidden = false;
+  $("addMissionLot").hidden = false;
   const scope = mission.client_scope || {};
   const identifier = countryIdentifier(mission, scope);
   const program = auditProgramFromMission(mission);
@@ -1071,6 +1087,7 @@ async function openMission(id) {
   const mission = state.missions.find(m => m.id === id);
   if (!mission) throw new Error("Choisis une mission autorisée à ouvrir.");
   const epoch = ++missionEpoch;
+  if (state.missionId !== id) $("auditDocumentFile").value = "";
   state.missionId = id;
   try{localStorage.setItem('diam.mission.'+state.actor,id);}catch{}
   $("missionSelect").value = id;
@@ -1614,22 +1631,27 @@ async function uploadAuditDocument(options = {}) {
   const globalScope = isGlobalDocumentType(documentType);
   if (!globalScope) requireMission();
   if (state.demo) return demoOnly("Le dépôt documentaire nécessite l’API Cloudflare Worker et Supabase Storage.");
+  const uploadMission=state.missionId;
+  const uploadEpoch=missionEpoch;
   const selectedFiles = [...$("auditDocumentFile").files];
   const files=await expandDossierFiles(selectedFiles);
   if (!files.length) throw new Error("Choisis un ou plusieurs documents à déposer : dossier DGFiP accepté, nouveau référentiel, CR réunion, note D2F, document qualité, technique ou sécurité.");
-  const uploadMission=state.missionId;
   const uploaded = [];
   setStatus(`Dépôt documentaire en cours (${files.length} fichier(s))...`, "info", "documentStatus");
   for (const file of files) {
-    if(!globalScope&&state.missionId!==uploadMission)throw Error(`Mission changée. ${uploaded.length} fichiers déjà déposés dans la mission initiale ; aucun fichier envoyé à la nouvelle mission.`);
+    if(!globalScope&&(state.missionId!==uploadMission||missionEpoch!==uploadEpoch))throw Error(`Mission changée. ${uploaded.length} fichiers déjà traités dans la mission initiale.`);
     setStatus(`Dépôt ${uploaded.length+1}/${files.length} : ${file.name}`, "info", "documentStatus");
     const fd = new FormData();
-    if (state.missionId && !globalScope) fd.set("mission_id", state.missionId);
+    if (uploadMission && !globalScope) {
+      fd.set("mission_id", uploadMission);
+      if (options.preserveExisting) fd.set("preserve_existing", "true");
+    }
     fd.set("document_type", documentType);
     fd.set("document_scope", globalScope ? "GLOBAL" : "MISSION");
     fd.set("file", file);
     try{uploaded.push(await api("/api/documents", { method: "POST", body: fd }));}catch(e){await loadDocuments();throw Error(`${uploaded.length}/${files.length} fichiers déposés. Échec pour ${file.name} : ${e.message}. Relance le même dépôt : les fichiers déjà présents sont reconnus par leur empreinte.`);}
   }
+  if (!globalScope && (state.missionId !== uploadMission || missionEpoch !== uploadEpoch)) return uploaded;
   controlDocumentsWorkspace?.invalidate();
   state.documentId = uploaded.at(-1)?.id || state.documentId;
   const duplicates = uploaded.filter((doc) => doc.duplicate).length;
@@ -2205,8 +2227,6 @@ function setMissionDependentEnabled(enabled) {
     const el = $(id);
     if (el) el.disabled = !enabled;
   }
-  const upload = $("uploadAuditDocument");
-  if (upload) upload.disabled = false;
 }
 function renderVersionStack(app = appRelease) {
   const schema = app.schema || {};
