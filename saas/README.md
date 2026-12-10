@@ -175,6 +175,14 @@ npm test
 Sans Supabase configuré, le frontend se charge mais les appels API renvoient un
 message explicite de configuration manquante.
 
+## Version 1.22.1 — Intégrité des rapports et du plan d’actions
+
+- Les rapports présentent les métadonnées de la mission et les preuves à partir du registre de la version. Le dossier technique signale les discordances d’identifiants et d’empreintes.
+- Le plan d’actions met en avant les résultats attendus par scénario. Les priorités sans fondement enregistré restent à arbitrer par l’auditeur. L’édition anglaise est générée en local en tant que projet.
+- Les références légales et les citations délimitées sont préservées pendant la traduction.
+
+Support D2F-20261108-C70A7D. Aucune migration.
+
 ## Version 1.22.0 — Couverture des preuves et contrôles de restitution
 
 - Documenter les dates, le périmètre d’activité, les volumes et la méthode d’échantillonnage dans la préparation du rapport PA.

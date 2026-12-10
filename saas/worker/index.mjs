@@ -1,8 +1,9 @@
+import {auditReportLinks} from "../public/report-evidence.mjs";
 import { APPROVED, CONSOLIDATION, PROPOSED, approvedAnalysis, consolidationState, coverageCategories, readConsolidation } from "./consolidation.mjs";
 import {handleClientPortal,manageClientPublication} from "./client-portal.mjs";
 import {readInterimDetails} from "../public/report-interim.mjs";
 import translationModels from "../public/translation-models.json" with {type:"json"};
-import {recordReportDocument, reportDocuments, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
+import {recordReportDocument, reportDocuments, reportMissionMetadata, selectEditionReport, validateReportDocument} from "./report-edition-store.mjs";
 import {PA_REFERENCE_EDITIONS} from '../public/pa-reference-editions.mjs';
 import {AUDIT_REPORT_TEMPLATE, TECHNICAL_DOSSIER_TEMPLATE} from '../public/audit-report.mjs';
 import {canonical} from '../public/audit-preparation.mjs';
@@ -27,7 +28,7 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.22.0",
+  version: "1.22.1",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
@@ -2792,6 +2793,7 @@ async function handleApi(request, env) {
     const report = reports[0];
     return json(report ? {
       ...report.payload,
+      mission: reportMissionMetadata(report.payload?.mission),
       report_documents: await reportDocuments(db, tenant.id, missionId, report.id),
       report: { id: report.id, report_number: report.report_number, generated_at: report.generated_at, generated_by: report.generated_by }
     } : null);
@@ -2829,7 +2831,7 @@ async function handleApi(request, env) {
       result.reason = "Au moins une réponse client nécessite une traduction française validée.";
     }
     const evidences = evidenceRows.map(({id,number,original_name,sha256,uploaded_at,uploaded_by,archive_status,archive_id}) => ({id,number,original_name,sha256,uploaded_at,uploaded_by,archive_status,archive_id}));
-    const documents=await db.select('diam_documents',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=uploaded_at.asc`);
+    const documents=await selectAll(db,'diam_documents',`?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&order=uploaded_at.asc,id.asc`);
     const planEvent=await lastAuditPreparation(db,tenant.id,b.mission_id);
     const preparation=planEvent?.details?.plan||{};
     if(planEvent&&await sha256(new TextEncoder().encode(canonical(preparation)))!==planEvent.details.sha256)return json({error:'Intégrité du plan d’audit non vérifiée : rapport interrompu.'},409);
@@ -2854,7 +2856,12 @@ async function handleApi(request, env) {
     });
     const finding_reviews = historyRows.filter(event => event.event_type === "FINDING_COUNTER_AUDIT_RECORDED")
       .map(({id, created_at, actor, object_id, details}) => ({id, created_at, actor, object_id, details}));
-    const reportPayload = { interim,documents,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission, client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const report_integrity = auditReportLinks({chain:reportingChain,evidences,documents,history:historyRows,matrices:[lifecycle,cyber],rubrics});
+    if (report_integrity.issues.length) {
+      result.opinion = "AUDIT INCOMPLET";
+      result.reason += " Des références probatoires doivent être vérifiées dans le dossier technique.";
+    }
+    const reportPayload = { interim,documents,report_integrity,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission:reportMissionMetadata(mission), client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,

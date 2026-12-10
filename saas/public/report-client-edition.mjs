@@ -1,4 +1,4 @@
-export const AUDIT_GLOSSARY_VERSION = "2026.12.10-1";
+export const AUDIT_GLOSSARY_VERSION = "2026.12.10-2";
 
 export const CLIENT_EDITIONS = {
   en: {language: "English", review: "Client edition — translation pending review. French source report:"},
@@ -9,7 +9,7 @@ export const CLIENT_EDITIONS = {
 
 export function translationSegments(text) {
   if (text.length <= 7000) return [text];
-  return text.match(/.{1,6800}(?:\s+|$)|.{1,7000}/gs);
+  return text.match(/.{1,6800}(?:\s+|$)|.{1,7000}/gsu);
 }
 
 const englishTerms = [
@@ -23,10 +23,20 @@ const englishTerms = [
 const englishLabels = new Map([
   ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
   ["Sommaire", "Contents"],
+  ["Période couverte par les preuves", "Evidence coverage period"],
+  ["Contrôle d’unicité de la facture", "Invoice uniqueness check"],
+  ["Précontrôles", "Preliminary checks"],
+  ["Format sans indication de fuseau horaire", "Format without time-zone information"],
+  ["Origine et statut de la recette", "Source and validation status"],
   ["Correspondances REQ", "Auditee requirement references"],
   ["Cartographie probatoire", "Audit evidence mapping"],
   ["Factures et avoirs", "Invoices and credit notes"],
   ["Critique", "Critical"],
+  ["P1 proposé", "Proposed P1"],
+  ["P2 proposé", "Proposed P2"],
+  ["P0 proposé", "Proposed P0"],
+  ["À arbitrer", "Pending auditor decision"],
+  ["Priorité à décider", "Priority to be assigned"],
   ["Identification, périmètre et référentiels", "Identification, scope and audit criteria"],
   ["Synthèse exécutive et priorités", "Executive summary and priorities"],
   ["Résultats des exigences", "Results by requirement"],
@@ -83,10 +93,15 @@ const englishLabels = new Map([
 ]);
 
 // These tokens are copied from the French source or the saved mission, never from a model result.
-const literalReferences = /https?:\/\/[^\s<>"')]+|\b[\wÀ-ÿ][\wÀ-ÿ.-]*\.(?:pdf|json|csv|xlsx|xls|docx|xml|zip|txt|md|log|yaml|yml|eml|png|html|msg)\b|\b(?:RAP|MIS|CST|EVD|ACT)-\d{4}-[A-F\d]{8}\b|\b(?:DGFiP-[A-Z\d.-]+|XP\s+Z\s?12-01[234]|(?:ISO(?:\/IEC)?|EN)\s+\d{4,5}(?::\d{4})?|EX-\d+(?:\.\d+)+|(?:CYB|CDV|PAY|AXE|NEG|REJ|PAR)-\d+|REQ[\s_.-]+[\w.-]+|Factur-X|SecNumCloud|Chorus Pro|Peppol|Bleu|DGFiP|AS4|SFTP|CDAR|Azure Files|MySQL|ADEMICO)\b|\b[A-F\d]{64}\b/giu;
+const literalReferences = /«[^»]*»|“[^”]*”|\b(?:Article|Art\.)\s+\d+[\w.-]*(?:[ \u00a0]+(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies)(?:[ \u00a0]+[A-Z]\b)?)?(?:,\s*[IVX]+(?:,\s*\d+°)?)?|https?:\/\/[^\s<>"')]+|\b[\wÀ-ÿ][\wÀ-ÿ.-]*\.(?:pdf|json|csv|xlsx|xls|docx|xml|zip|txt|md|log|yaml|yml|eml|png|html|msg)\b|\b(?:RAP|MIS|CST|EVD|ACT)-\d{4}-[A-F\d]{8}\b|\b(?:DGFiP-[A-Z\d.-]+|XP\s+Z\s?12-01[234]|(?:ISO(?:\/IEC)?|EN)\s+\d{4,5}(?::\d{4})?|EX-\d+(?:\.\d+)+|(?:CYB|CDV|PAY|AXE|NEG|REJ|PAR)-\d+|REQ[\s_.-]+[\w.-]+|Factur-X|SecNumCloud|Chorus Pro|Peppol|Bleu|DGFiP|AS4|SFTP|CDAR|Azure Files|MySQL|ADEMICO)\b|\b[A-F\d]{64}\b/giu;
 const exactRegExp = value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const badEnglish = [
   [/\bprobation(?:ary)? (?:chain|channel)\b/gi,"audit evidence chain"],
+  [/\bprobationary period\b/gi,"evidence coverage period"],
+  [/\bcontrol of singleness\b/gi,"invoice uniqueness check"],
+  [/\bpre-stresses\b/gi,"preliminary checks"],
+  [/\bformat without a spindle\b/gi,"format without time-zone information"],
+  [/\borigin and status of the recipe\b/gi,"source and validation status"],
   [/\bmandatory statutes\b/gi,"mandatory statuses"],
   [/\binvoices and assets\b/gi,"invoices and credit notes"],
   [/\bbequests\b/gi,"logs"],
@@ -101,6 +116,12 @@ const badEnglish = [
 ];
 
 export async function translateAuditText(source, language, translate, literals = []) {
+  const trimmed = source.trim();
+  if (!trimmed) return source;
+  if (trimmed !== source) {
+    const translated = await translateAuditText(trimmed, language, translate, literals);
+    return source.replace(trimmed, () => translated.trim());
+  }
   const headings = language === "en" ? source.match(/^((?:\d+(?:\.\d+)*\.? |Annexe [A-E] — ))?(.+)$/) : null;
   const title = headings && englishLabels.get(headings[2]);
   if (title) return (headings[1] || "").replace(/^Annexe /,"Annex ") + title;
@@ -111,7 +132,9 @@ export async function translateAuditText(source, language, translate, literals =
     if (language !== "en") return value;
     const english = englishTerms.reduce((result,[french,preferred])=>result.replace(french,preferred),value)
       .replace(/\b(?:accredited|authori[sz]ed) platforms?\b/gi, word => word.toLowerCase().endsWith("s") ? "approved platforms" : "approved platform");
-    return badEnglish.reduce((result,[pattern,preferred])=>result.replace(pattern,preferred),english);
+    const revised = badEnglish.reduce((result,[pattern,preferred])=>result.replace(pattern,preferred),english);
+    if (/\bArticle 41f A\b|\uFFFD/i.test(revised)) throw Error("Traduction à vérifier : référence réglementaire ou encodage incorrect.");
+    return revised;
   };
   if (parts.length === 1) return normalize(await translate(source));
   const tokens = parts.filter((_,index)=>index%2);

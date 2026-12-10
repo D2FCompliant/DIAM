@@ -4,7 +4,12 @@ import { consolidatedActions } from "./report-actions.mjs";
 const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const rel = "http://schemas.openxmlformats.org/package/2006/relationships";
-const xml = value => String(value ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,"").replace(/[&<>]/g,value=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[value]);
+const xml = value => {
+  const text = String(value ?? "");
+  if (!text.isWellFormed() || text.includes("\uFFFD")) throw Error("Une cellule du plan d’actions contient un texte mal encodé.");
+  return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,"").replace(/[&<>]/g,value=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[value]);
+};
+
 const encoder = new TextEncoder();
 
 function zip(files) {
@@ -49,9 +54,17 @@ const englishHeaders = [
   "Auditee response","Status","Retest result","Closure decision","Action assigned to","Priority approval"
 ];
 
+const translatable = new Set(["description","action","evidence","criteria","reply","status","responsible","priority_review","countertest","closure","qualification","priority"]);
+
+export function actionPlanTranslationStrings(out) {
+  return [...new Set(consolidatedActions(out).flatMap(row=>[...translatable].map(key=>row[key]).filter(Boolean)))];
+}
+
 export function actionPlanWorkbook(out, { language = "fr", translations = {} } = {}) {
   const english = language === "en";
-  const translatable = new Set(["description","action","evidence","criteria","reply","status","responsible","priority_review","countertest","closure","qualification"]);
+  if (english && actionPlanTranslationStrings(out).some(field=>!Object.hasOwn(translations,field) || !translations[field]?.trim())) {
+    throw Error("Le plan d’actions anglais contient des champs dont la traduction est manquante.");
+  }
   const rows = [english ? englishHeaders : columns.map(([,title])=>title),
     ...consolidatedActions(out).map(row=>columns.map(([key])=>english && translatable.has(key) && row[key] ? translations[row[key]] ?? row[key] : row[key]))];
   const sheetRows = rows.map((row,index)=>`<row r="${index+1}">${row.map((value,column)=>`<c r="${String.fromCharCode(65+column)}${index+1}" t="inlineStr" s="${index ? 1 : 2}"><is><t xml:space="preserve">${xml(value)}</t></is></c>`).join("")}</row>`).join("");

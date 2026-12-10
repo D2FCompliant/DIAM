@@ -5,7 +5,7 @@ import {translateAuditText, translationSegments} from "../public/report-client-e
 
 const id = n => `00000000-0000-4000-a000-${String(n).padStart(12,"0")}`;
 const [tenant, mission, otherMission, report, otherReport, question, wrongQuestion] = [1,2,3,4,5,6,7].map(id);
-const payload = {template:{id:"D2F-PA-STRUCTURED",version:"1.6.0"},mission:{id:mission,client_language:"en"}};
+const payload = {template:{id:"D2F-PA-STRUCTURED",version:"1.6.0"},mission:{id:mission,client_language:"en",client_access_token:"private-fixture"}};
 
 test("the report upload binds distinct document types to the exact snapshot and is retryable", async () => {
   const data = {
@@ -63,6 +63,8 @@ test("the report upload binds distinct document types to the exact snapshot and 
     assert.equal(uploads,1);
     assert.equal((await deposit({kind:"CLIENT_PDF"})).status,200);
     const saved = await (await call(`/api/reports?mission_id=${mission}&report_id=${report}`)).json();
+    assert.equal(saved.mission.client_access_token,undefined);
+    assert.equal(data.diam_reports.find(row=>row.id===report).payload.mission.client_access_token,"private-fixture");
     assert.deepEqual(saved.report_documents.map(item=>item.kind).sort(),["CLIENT_PDF","SIGNED_PDF"]);
     assert.equal(data.diam_findings?.length || 0,0);
     assert.equal((await call("/api/reports/client-edition",{method:"POST"})).status,404);

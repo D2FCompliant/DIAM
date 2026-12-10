@@ -87,10 +87,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.22.0",
+  version: "1.22.1",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.22.0",
+  buildCommit: "local-v1.22.1",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -347,6 +347,7 @@ function bindEvents() {
     const {actionPlanWorkbook} = await import("./report-xlsx.mjs");
     downloadFile(`${report.report.report_number}-plan-actions.xlsx`, actionPlanWorkbook(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   }, "reportStatus");
+  $("downloadActionPlanEnglish").onclick = () => run(downloadEnglishActionPlan, "reportStatus");
   $("showTechnicalDossier").onclick=()=>showReportArtifact('technical');
   $("printReport").onclick=()=>run(()=>printReportArtifact('audit'),"reportStatus");
   $("printTechnical").onclick=()=>run(()=>printReportArtifact('technical'),"reportStatus");
@@ -1930,9 +1931,13 @@ function renderReportDocuments() {
     document.querySelectorAll("#reportCoverageFields [name]").forEach(field=>{if(field.type==="checkbox")field.checked=false;else field.value="";});
   }
   const coverageAlert = $("reportCoverageAlert");
-  const finalBlocked = lastReport?.interim?.coverage?.ready === false;
-  if (coverageAlert) coverageAlert.textContent = finalBlocked
-    ? `Validation finale bloquée. ${coverageSummary(lastReport.interim)}` : "";
+  const coverageBlocked = lastReport?.interim?.coverage?.ready === false;
+  const integrityBlocked = Boolean(lastReport?.report_integrity?.issues?.length);
+  const finalBlocked = coverageBlocked || integrityBlocked;
+  if (coverageAlert) coverageAlert.textContent = finalBlocked ? ["Validation finale bloquée.",
+    coverageBlocked ? coverageSummary(lastReport.interim) : "",
+    integrityBlocked ? "Des rattachements probatoires sont à vérifier dans le dossier technique." : ""
+  ].filter(Boolean).join(" ") : "";
   $("reportSignatureSection").hidden = !reportId || !control;
   for (const id of ["signedReportForm","signatureValidationForm"]) {
     document.querySelectorAll(`#${id} button, #${id} input`).forEach(element=>{element.disabled=finalBlocked;});
@@ -1942,7 +1947,7 @@ function renderReportDocuments() {
     !(CLIENT_EDITIONS[language] || language === "fr" && hasClientInterim);
   $("translateClientEdition").hidden = !reportId || !CLIENT_EDITIONS[language];
   $("clientLocalTranslationDescription").hidden = !reportId || !CLIENT_EDITIONS[language];
-  for (const id of ["showClientReport","printClientReport","downloadActionPlan"]) {
+  for (const id of ["showClientReport","printClientReport","downloadActionPlan","downloadActionPlanEnglish"]) {
     $(id).hidden = !lastReport?.chain?.some(row=>row.reference === "DGFiP-RAPPORT");
   }
   $("signatureReportNumber").textContent = lastReport?.report?.report_number || "";
@@ -1986,6 +1991,64 @@ async function uploadReportDocument(form, input, kind) {
   }
 }
 
+async function startLocalReportTranslator(language,status) {
+  const settings = {sourceLanguage:"fr",targetLanguage:language};
+  const translatorAPI = globalThis.Translator;
+  status("Préparation de la traduction locale…");
+  const hasNativeTranslation = translatorAPI &&
+    await translatorAPI.availability(settings).catch(()=> "unavailable") !== "unavailable";
+  let translator;
+  if (hasNativeTranslation) {
+    try { translator = await translatorAPI.create(settings); }
+    catch { /* WebKit and blocked downloads can use DIAM’s local engine. */ }
+  }
+  if (!translator) {
+    const {createReportTranslator} = await import("./report-local-translator.mjs");
+    translator = createReportTranslator(language,status);
+  }
+  return translator;
+}
+
+function reportTranslationLiterals(report) {
+  return [
+      report.client?.name, report.preparation?.letter?.lead_auditor, report.preparation?.default_auditor,
+      report.mission.referential_version,
+      ...(report.chain || []).flatMap(row=>[row.auditeur_constat,row.source]),
+      ...(report.evidences || []).map(item=>item.original_name),
+      ...(report.documents || []).map(item=>item.original_name)
+    ].filter(value=>typeof value==="string" && value.trim().length>=3).map(value=>value.trim());
+}
+
+async function downloadEnglishActionPlan() {
+  const report=lastReport;
+  if (!report?.report?.id || report.mission.id!==state.missionId) throw Error("Choisis une version du rapport.");
+  const button=$("downloadActionPlanEnglish");
+  const status=text=>{if(lastReport===report)setStatus(text,"info","reportStatus");};
+  button.disabled=true;
+  try {
+    const {actionPlanTranslationStrings,actionPlanWorkbook}=await import("./report-xlsx.mjs");
+    const translator=await startLocalReportTranslator("en",status);
+    const literals=reportTranslationLiterals(report);
+    const translations=Object.create(null);
+    const fields=actionPlanTranslationStrings(report);
+    try {
+      for (const [index,field] of fields.entries()) {
+        if (lastReport!==report) return;
+        const parts=translationSegments(field);
+        const translated=[];
+        for (const part of parts) translated.push(await translateAuditText(part,"en",value=>translator.translate(value),literals));
+        if (translated.some(text=>!text.trim())) throw Error("Traduction du plan d’actions incomplète.");
+        translations[field]=translated.join("");
+        if(index%10===0)status(`Traduction locale du plan · ${index+1}/${fields.length}`);
+      }
+    } finally {translator.destroy();}
+    if(lastReport!==report)return;
+    downloadFile(`${report.report.report_number}-plan-actions-en-draft.xlsx`, actionPlanWorkbook(report,{language:"en",translations}),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    status("Plan d’actions anglais téléchargé. Relecture requise avant diffusion.");
+  } finally {button.disabled=false;}
+}
+
 async function translateClientEdition() {
   const report = lastReport;
   const language = clientLanguageOf(report);
@@ -1996,40 +2059,20 @@ async function translateClientEdition() {
   };
   button.disabled = true;
   try {
-    const settings = {sourceLanguage:"fr",targetLanguage:language};
-    const translatorAPI = globalThis.Translator;
-    status("Préparation de la traduction locale…");
-    const hasNativeTranslation = translatorAPI &&
-      await translatorAPI.availability(settings).catch(()=> "unavailable") !== "unavailable";
-    let translator;
-    if (hasNativeTranslation) {
-      try { translator = await translatorAPI.create(settings); }
-      catch { /* WebKit and blocked downloads can use DIAM’s local engine. */ }
-    }
-    if (!translator) {
-      const {createReportTranslator} = await import("./report-local-translator.mjs");
-      translator = createReportTranslator(language,status);
-    }
     const stylesheet = await fetch("./report.css");
     if (!stylesheet.ok) {
-      translator.destroy();
       throw Error("La mise en page du rapport n’a pas pu être chargée.");
     }
     const doc = new DOMParser().parseFromString(standaloneReport(report, await stylesheet.text(), report.report_contract?.client_interim ? "client" : "audit"), "text/html");
     const nodes = editionTextNodes(doc);
-    const literals = [
-      report.client?.name, report.preparation?.letter?.lead_auditor, report.preparation?.default_auditor,
-      report.mission.referential_version,
-      ...(report.chain || []).flatMap(row=>[row.auditeur_constat,row.source]),
-      ...(report.evidences || []).map(item=>item.original_name),
-      ...(report.documents || []).map(item=>item.original_name)
-    ].filter(value=>typeof value==="string" && value.trim().length>=3).map(value=>value.trim());
+    const literals=reportTranslationLiterals(report);
     if (clientEditionTranslations?.reportId !== report.report.id) {
       clientEditionTranslations = {reportId:report.report.id, cache:new Map()};
     }
     const {cache} = clientEditionTranslations;
     const segments = [...new Set([doc.title, ...nodes.flatMap(node=>translationSegments(node.textContent.trim()))])]
       .filter(text=>!cache.has(text));
+    const translator = await startLocalReportTranslator(language,status);
     try {
       for (let i=0;i<segments.length;i++) {
         if (report.mission.id !== state.missionId) throw Error("La mission active a changé.");
@@ -2044,7 +2087,7 @@ async function translateClientEdition() {
     }
     for (const node of nodes) {
       const raw = node.textContent;
-      node.textContent = raw.replace(raw.trim(), () => translationSegments(raw.trim()).map(segment=>cache.get(segment)).join(" "));
+      node.textContent = raw.replace(raw.trim(), () => translationSegments(raw.trim()).map(segment=>cache.get(segment)).join(""));
     }
     doc.title = language === "en" && report.interim ? `${report.report.report_number} · Interim Regulatory Compliance Audit Report` : cache.get(doc.title);
     doc.documentElement.lang = language;

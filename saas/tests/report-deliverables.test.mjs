@@ -76,6 +76,50 @@ test("Cyber actions follow their recorded requirement links and remain proposals
   const [row]=consolidatedActions({cyber});
   assert.equal(row.reference,"DGFiP-2.2\nCYB-01");
   assert.equal(row.criteria,"Rapprocher accès et journal");
-  assert.equal(row.priority,"P1 proposé");
-  assert.equal(row.priority_review,"Proposition à valider");
+  assert.equal(row.priority,"À arbitrer");
+  assert.equal(row.priority_review,"Priorité à décider");
+});
+
+test("number or UUID references resolve to the same proof in all report views",async()=>{
+  const {auditReportLinks,reportEvidenceIndex}=await import("../public/report-evidence.mjs");
+  const evidence={id:"a",number:"EVD-2026-ABCDEF12",sha256:"1".repeat(64),original_name:"journal.md"};
+  const document={id:"document",sha256:evidence.sha256,original_name:"journal.md"};
+  const control={...first,evidence_ids:["a",evidence.number],preuves:[evidence]};
+  const history=[{object_type:"EVIDENCE",object_id:"a",event_type:"DOCUMENT_REGISTERED_AS_EVIDENCE",details:{source_document_id:"document",sha256:evidence.sha256}}];
+  const data={...dossier,evidences:[evidence],documents:[document],chain:[control],
+    lifecycle:{assessment:{statuses:[],issues:[],tests:[{id:"CDV-200",title:"Dépôt",evidence_ids:[evidence.number],missing:[]} ]}}};
+  const resolve=reportEvidenceIndex(data.evidences);
+  assert.equal(resolve(evidence.number),resolve("a"));
+  assert.deepEqual(auditReportLinks({...data,history,matrices:[data.lifecycle]}),{
+    issues:[],links:[{document_id:"document",evidence_id:"a",sha256:evidence.sha256}]
+  });
+  for (const kind of ["client","audit","technical"]) {
+    const rendered=structuredReportHtml(data,kind);
+    assert.match(rendered,/journal\.md/);
+    assert.doesNotMatch(rendered,/Preuve non retrouvée|Pièce introuvable/);
+  }
+  assert.equal(auditReportLinks({...data,history,documents:[{...document,sha256:"2".repeat(64)}]}).issues.length,1);
+});
+
+test("the translation preserves a complete legal reference and verbatim quotations", async()=>{
+  const source="Voir l’Article 41 septies A, II, 1° et « Invoice accepted by the platform ».";
+  const result=await translateAuditText(source,"en",async value=>value.replace("Voir l’","See "));
+  assert.equal(result,"See Article 41 septies A, II, 1° et « Invoice accepted by the platform ».");
+});
+
+test("English XLSX requires translated cells and preserves Unicode", async()=>{
+  const {actionPlanTranslationStrings}=await import("../public/report-xlsx.mjs");
+  assert.throws(()=>actionPlanWorkbook(dossier,{language:"en"}),/traduction est manquante/);
+  const translations=Object.fromEntries(actionPlanTranslationStrings(dossier).map(text=>[text,"Review — échantillon €"]));
+  assert.match(new TextDecoder().decode(actionPlanWorkbook(dossier,{language:"en",translations})),/Review — échantillon €/);
+  translations[Object.keys(translations)[0]]="bad\uFFFD";
+  assert.throws(()=>actionPlanWorkbook(dossier,{language:"en",translations}),/mal encodé/);
+});
+
+test("local translation preserves whitespace between translated passages", async () => {
+  const translated = await translateAuditText("  Journal technique\n\n", "en", async text => {
+    assert.equal(text, "Journal technique");
+    return "Technical log";
+  });
+  assert.equal(translated, "  Technical log\n\n");
 });

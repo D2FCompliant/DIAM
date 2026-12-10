@@ -1,3 +1,5 @@
+import {clientIdentityRows} from "./report-identity.mjs";
+import {reportEvidenceIndex} from "./report-evidence.mjs";
 import {COVERAGE_REFERENCE,coverageRows,coverageSummary} from "./audit-coverage.mjs";
 import { periodLabel } from "./audit-period.mjs";
 import { consolidatedActions, distinct } from "./report-actions.mjs";
@@ -50,13 +52,14 @@ export function clientReportHtml(out) {
   const letter = preparation.letter || {};
   const actions = consolidatedActions(out);
   const criteriaEditions = out.official_reference_editions?.editions || [];
-  const evidence = new Map((out.evidences || []).map(item=>[item.id,item]));
-  const refs = ids => (ids || []).map(id=>evidence.get(id)).filter(Boolean);
+  const evidence = reportEvidenceIndex(out.evidences);
+  const refs = ids => (ids || []).map(evidence).filter(Boolean);
   const proofRefs = ids=>proofNames(refs(ids));
 
   const chapters = [
     ["scope","Identification, périmètre et référentiels",table(["Élément","Informations"],[
-      ["Mission",mission.number],["Entité auditée",client.name],["Immatriculation",mission.registration_notice],["Périmètre",letter.scope || client.scope?.declared_scope],
+      ["Mission",mission.number],["Entité auditée",client.name],["Immatriculation",mission.registration_notice],...clientIdentityRows(out),["Périmètre",letter.scope || client.scope?.declared_scope],
+      ["Période prévisionnelle de la mission",periodLabel(mission.audit_period)],["Date de rédaction",(report.generated_at || out.generated_at || "").slice(0,10)],
       ["Période effectivement auditée",periodLabel(interim?.audited_period)],
       ["Référentiels",join([mission.referential_version,...criteriaEditions.map(entry=>[entry.reference,entry.edition].filter(Boolean).join(" — "))])],
       ["Responsable de l’audit",letter.lead_auditor]
@@ -70,7 +73,7 @@ export function clientReportHtml(out) {
         ["Constat consolidé",review.observation || join([row.synthese_constat,row.analyse_auditeur])],
         ["Limite probatoire",row.report_limitation],
         ["Contradictions recensées",review.contradictions],["Écarts nouveaux",review.new_findings],
-        ["Décision de l’auditeur",label(row.reponse_statut)],["Criticité intrinsèque",row.qualification_base && label(row.qualification_base)],
+        ["Décision de l’auditeur",label(row.reponse_statut)],["Criticité intrinsèque",label(row.qualification_base)],
         ["Qualification de l’écart",label(row.qualification_ecart ?? (row.constat ? row.qualification_retenue : ""))],
         ["Constat et état de traitement",join([row.constat,row.statut_constat && label(row.statut_constat)])],
         ["Couverture probatoire",review.coverage || (row.evidence_ids?.length?"Pièces rattachées · niveau à qualifier":"Aucune pièce rattachée")],

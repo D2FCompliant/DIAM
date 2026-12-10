@@ -1,3 +1,4 @@
+import {actionAcceptance,actionPriority} from "./report-action-criteria.mjs";
 import {coverageAction} from "./audit-coverage.mjs";
 const clean = value => String(value ?? "").trim();
 export const distinct = values => [...new Set(values.map(clean).filter(Boolean))];
@@ -50,14 +51,14 @@ export function consolidatedActions(out) {
       const references = kind === "cyber" ? distinct([...explicit,test.control]) : ["DGFiP-3.9"];
       const control = controls.find(item=>item.reference === (test.control || references[0]));
       add({id:test.id,reference:[...references,test.id],control,action:test.recommendation || test.follow_up,
-        source:test.source || control?.source,description:test.observed,criteria:test.acceptance_criteria || test.countertest,
+        source:test.source || control?.source,description:test.observed,criteria:actionAcceptance(test,kind),priority:actionPriority(test,control,kind),
         evidence:test.expected,owner:/à désigner|rôle proposé/i.test(test.owner || "") ? "" : test.owner,
         deadline:/^\d{4}-\d{2}-\d{2}$/.test(test.due_date || "") ? test.due_date : ""});
     }
   }
   return [...rows.values()].map(row => ({
     ...Object.fromEntries(Object.entries(row).map(([field, values])=>[field, values.join("\n")])),
-    priority: (row.priority || []).sort().join("\n") || "P1 proposé",
-    priority_review: row.priority?.length ? "À confirmer par l’auditeur" : "Proposition à valider"
+    priority: (row.priority || []).sort().join("\n") || "À arbitrer",
+    priority_review: row.priority?.length ? "À confirmer par l’auditeur" : "Priorité à décider"
   })).sort((a,b)=>(a.priority || "Z").localeCompare(b.priority || "Z"));
 }

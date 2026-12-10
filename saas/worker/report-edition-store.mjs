@@ -13,6 +13,12 @@ export async function selectEditionReport(db, tenantId, missionId, reportId) {
   return report || null;
 }
 
+export function reportMissionMetadata(mission) {
+  if (!mission) return mission;
+  const {client_access_token: omitted, ...metadata} = mission;
+  return metadata;
+}
+
 export function editionLanguage(report) {
   return report?.payload?.mission?.client_language || report?.payload?.client?.scope?.client_language || "fr";
 }
@@ -30,6 +36,9 @@ export async function validateReportDocument({db, tenantId, missionId, reportId,
   if (question?.reference === "DGFiP-RAPPORT" && kind !== "CLIENT_PDF" &&
       report.payload?.interim?.coverage && report.payload.interim.coverage.ready !== true) {
     throw Object.assign(new Error("Validation finale bloquée : période réglementaire ou représentativité des preuves non démontrée."),{status:409});
+  }
+  if (signatureControls.includes(question?.reference) && kind !== "CLIENT_PDF" && report.payload?.report_integrity?.issues?.length) {
+    throw Object.assign(new Error("Validation finale bloquée : rattachements probatoires à vérifier."),{status:409});
   }
   return signatureControls.includes(question?.reference) &&
     (kind !== "CLIENT_PDF" || (question.reference === "DGFiP-RAPPORT" && (CLIENT_EDITIONS[editionLanguage(report)] ||
