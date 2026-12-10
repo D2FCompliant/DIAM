@@ -1,3 +1,4 @@
+import {reportVersionRows} from "./report-version.mjs";
 import {clientIdentityRows} from "./report-identity.mjs";
 import {reportEvidenceIndex} from "./report-evidence.mjs";
 import {COVERAGE_REFERENCE,coverageAction,coverageRows,coverageSummary} from "./audit-coverage.mjs";
@@ -153,7 +154,7 @@ export function structuredReportHtml(out,kind='audit') {
   return `<article class="d2fReport${progressLabels ? ' paProgressReport' : ''}${compactAnnexes ? ' paLandscapeAnnexes' : ''}${regulatory ? ' paRegulatory' : ''}">
   <section class="reportCover"><p class="reportBrand">D2F COMPLIANT</p><h1>${regulatory?'Rapport réglementaire d’audit de conformité':interim?'Rapport intermédiaire d’audit de conformité réglementaire':'Rapport d’audit de conformité réglementaire'}</h1><p class="reportSubtitle">PLATEFORME AGRÉÉE — ${demo?'DÉMONSTRATION FICTIVE — NON OPPOSABLE':regulatory?'VERSION DE TRAVAIL — VALIDATION ET SIGNATURE REQUISES':interim?'RAPPORT INTERMÉDIAIRE À VALIDER PAR L’AUDITEUR':editorialLifecycle?'VERSION DE TRAVAIL — VALIDATION ET SIGNATURE REQUISES':'DOSSIER D’AUDIT — À REVOIR ET SIGNER'}</p>
   ${table(['Identification','Dossier'],[
-    ['Entité auditée',client.name||'Non renseignée'],...clientIdentityRows(out),['Référence mission',mission.number||mission.id],['Rapport',report.report_number||'Aperçu'],
+    ['Entité auditée',client.name||'Non renseignée'],...clientIdentityRows(out),['Référence mission',mission.number||mission.id],['Rapport',report.report_number||'Aperçu'],...reportVersionRows(out),
     ['Programme','PA / DGFiP'],...(interim ? [
       ['Période prévisionnelle de la mission',periodLabel(mission.audit_period)],
       ['Période effectivement auditée',interim.audited_period ? periodLabel(interim.audited_period) : 'À confirmer']

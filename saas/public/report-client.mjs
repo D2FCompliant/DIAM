@@ -1,3 +1,4 @@
+import {reportVersionRows} from "./report-version.mjs";
 import {clientIdentityRows} from "./report-identity.mjs";
 import {reportEvidenceIndex} from "./report-evidence.mjs";
 import {COVERAGE_REFERENCE,coverageRows,coverageSummary} from "./audit-coverage.mjs";
@@ -58,7 +59,7 @@ export function clientReportHtml(out) {
 
   const chapters = [
     ["scope","Identification, périmètre et référentiels",table(["Élément","Informations"],[
-      ["Mission",mission.number],["Entité auditée",client.name],["Immatriculation",mission.registration_notice],...clientIdentityRows(out),["Périmètre",letter.scope || client.scope?.declared_scope],
+      ["Mission",mission.number],["Entité auditée",client.name],...reportVersionRows(out),...(mission.registration_notice ? [["Notification d’immatriculation",mission.registration_notice]] : []),...clientIdentityRows(out),["Périmètre",letter.scope || client.scope?.declared_scope],
       ["Période prévisionnelle de la mission",periodLabel(mission.audit_period)],["Date de rédaction",(report.generated_at || out.generated_at || "").slice(0,10)],
       ["Période effectivement auditée",periodLabel(interim?.audited_period)],
       ["Référentiels",join([mission.referential_version,...criteriaEditions.map(entry=>[entry.reference,entry.edition].filter(Boolean).join(" — "))])],

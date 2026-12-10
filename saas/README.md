@@ -933,3 +933,10 @@ Support : D2F-20261108-C70A7D. Ajout d’un modèle générique domaine–rubriq
 Contrôle en production du rapport ADEMICO : correction de la numérotation du chapitre
 de méthodologie et des termes liés aux accusés de réception et à la représentativité des preuves.
 Support D2F-20261108-C70A7D. Aucune migration.
+
+### 1.22.3 — Identification des versions de rapport
+
+Les nouveaux rapports enregistrent leur référence, leur date d’émission, le statut de travail
+et la référence précédente. Le numéro d’immatriculation PA est enregistré avec la version. Les rapports réglementaires, intermédiaires et dossiers techniques
+indiquent comment retrouver la dernière version enregistrée dans DIAM. Aucune migration.
+Support D2F-20261108-C70A7D.

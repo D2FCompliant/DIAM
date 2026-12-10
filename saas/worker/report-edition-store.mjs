@@ -26,7 +26,7 @@ export function editionLanguage(report) {
 export async function reportDocuments(db, tenantId, missionId, reportId) {
   const events = await db.select("diam_audit_events",
     `?tenant_id=eq.${tenantId}&mission_id=eq.${missionId}&object_type=eq.REPORT&object_id=eq.${reportId}&event_type=eq.REPORT_DOCUMENT_ATTACHED&order=created_at.desc,id.desc`);
-  return events.map(event => event.details);
+  return events.map(event => ({...event.details, attached_at:event.created_at}));
 }
 
 export async function validateReportDocument({db, tenantId, missionId, reportId, questionId, kind, report}) {

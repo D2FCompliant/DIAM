@@ -87,10 +87,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.22.2",
+  version: "1.22.3",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
-  buildCommit: "local-v1.22.2",
+  buildCommit: "local-v1.22.3",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 let lastReportKind='audit';
@@ -1928,6 +1928,7 @@ function renderReportDocuments() {
     $("reportActionPlan").value = "";
     $("reportAuditedFrom").value = "";
     $("reportAuditedUntil").value = "";
+    $("reportRegistrationNumber").value = "";
     document.querySelectorAll("#reportCoverageFields [name]").forEach(field=>{if(field.type==="checkbox")field.checked=false;else field.value="";});
   }
   const coverageAlert = $("reportCoverageAlert");
@@ -1955,8 +1956,11 @@ function renderReportDocuments() {
     $("clientEditionLanguage").textContent = `${languageLabel(language)} · ${lastReport.report.report_number} · ${language === "fr" ? "Validation requise avant diffusion." : "Relecture terminologique requise avant diffusion."}`;
   }
   const documents = lastReport?.report_documents || [];
-  const links = items => items.length ? `<ul>${items.map(item =>
-    `<li>${reportDocumentLabels[item.kind]} · <a href="${escapeHtml(proofContentUrl(item))}">${escapeHtml(item.number)} · ${escapeHtml(item.original_name)}</a></li>`).join("")}</ul>` : "";
+  const links = items => items.length ? `<ul>${items.map((item,index) => {
+    const label = item.kind === "CLIENT_PDF" && index === 0 ? "Dernière édition client déposée" : reportDocumentLabels[item.kind];
+    const date = item.attached_at ? ` · ${formatReportDay(item.attached_at)}` : "";
+    return `<li>${label}${date} · <a href="${escapeHtml(proofContentUrl(item))}">${escapeHtml(item.number)} · ${escapeHtml(item.original_name)}</a></li>`;
+  }).join("")}</ul>` : "";
   $("signatureReportDocuments").innerHTML = links(documents.filter(item=>["SIGNED_PDF","SIGNATURE_VALIDATION"].includes(item.kind)));
   $("clientReportDocuments").innerHTML = links(documents.filter(item=>item.kind === "CLIENT_PDF"));
   renderClientPublication(lastReport,documents);
@@ -2107,9 +2111,9 @@ async function translateClientEdition() {
 
 function renderReportVersions(versions) {
   const select = $("reportVersions");
-  select.innerHTML = '<option value="">Choisir une version</option>' + versions.map(version => {
+  select.innerHTML = '<option value="">Choisir une version</option>' + versions.map((version,index) => {
     const day = version.generated_at ? formatReportDay(version.generated_at) : "";
-    const label = [version.report_number, day].filter(Boolean).join(" · ");
+    const label = [version.report_number, day, index === 0 ? "Dernière version enregistrée" : ""].filter(Boolean).join(" · ");
     return `<option value="${escapeHtml(version.id)}">${escapeHtml(label)}</option>`;
   }).join("");
   select.disabled = versions.length === 0;
@@ -2147,6 +2151,7 @@ async function loadLastReport(reportId = "") {
     const {start,end} = periodDates(out.interim.audited_period);
     $("reportAuditedFrom").value = start;
     $("reportAuditedUntil").value = end;
+    $("reportRegistrationNumber").value = out.interim.registration_number || "";
     for (const field of document.querySelectorAll("#reportCoverageFields [name]")) {
       const value=out.interim.coverage?.fields?.[field.name];
       if(field.type==="checkbox") field.checked=value===true;
@@ -2176,6 +2181,7 @@ async function generateReport() {
     actionPlan: $("reportActionPlan").value,
     auditedFrom: $("reportAuditedFrom").value,
     auditedUntil: $("reportAuditedUntil").value,
+    registrationNumber: $("reportRegistrationNumber").value,
     coverage:Object.fromEntries(Array.from(document.querySelectorAll("#reportCoverageFields [name]"),field=>
       [field.name,field.type==="checkbox" ? field.checked : field.value]))
   };

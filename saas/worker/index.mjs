@@ -28,7 +28,7 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.22.2",
+  version: "1.22.3",
   release: "Restitution et consolidation des audits PA",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
@@ -2861,11 +2861,20 @@ async function handleApi(request, env) {
       result.opinion = "AUDIT INCOMPLET";
       result.reason += " Des références probatoires doivent être vérifiées dans le dossier technique.";
     }
-    const reportPayload = { interim,documents,report_integrity,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission:reportMissionMetadata(mission), client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: new Date().toISOString(), generated_by: who };
+    const [previous] = await db.select("diam_reports",
+      `?tenant_id=eq.${tenant.id}&mission_id=eq.${b.mission_id}&select=report_number&order=generated_at.desc,id.desc&limit=1`);
+    const document_control = {
+      reference: `RAP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      issued_at: new Date().toISOString(),
+      status: "WORKING_COPY",
+      previous_reference: previous?.report_number || null
+    };
+    const reportPayload = { document_control,interim,documents,report_integrity,preparation,documentary_reviews,documentary_review_history,consolidation_history,matrix_versions,audit_history,finding_reviews,rubrics,baseline: REGULATORY_BASELINE, ...(lifecycleQuestion ? {official_reference_editions: PA_REFERENCE_EDITIONS} : {}), mission:reportMissionMetadata(mission), client, client_replies: clientReplies, result, recorded_result:recordedResult, readiness_result:readinessResult, chain:reportingChain, evidences, lifecycle, cyber, template: lifecycleQuestion ? REPORT_TEMPLATE : AUDIT_REPORT_TEMPLATE, report_contract:{...(lifecycleQuestion ? {client_interim:{version:'1.0.0'},action_plan:{format:'xlsx'}} : {}),audit_report:{template:'D2F-AUDIT-STRUCTURED',purpose:'Jugement de l’auditeur'},technical_dossier:{template:TECHNICAL_DOSSIER_TEMPLATE.id,version:TECHNICAL_DOSSIER_TEMPLATE.version,purpose:'Exhaustivité et traçabilité'}}, release: await appMetadata(env, db), generated_at: document_control.issued_at, generated_by: who };
     const report = await db.insert("diam_reports", {
       tenant_id: tenant.id,
       mission_id: b.mission_id,
-      report_number: `RAP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      report_number: document_control.reference,
+      generated_at: document_control.issued_at,
       opinion: result.opinion,
       payload: reportPayload,
       generated_by: who

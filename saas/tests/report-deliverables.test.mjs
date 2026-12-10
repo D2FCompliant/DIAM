@@ -130,3 +130,30 @@ test("English client edition preserves heading numbers and uses audit terminolog
   assert.equal(await translateAuditText("Cycles de vie", "en", translate), "Invoice lifecycles");
   assert.equal(await translateAuditText("Perte de l’accusé", "en", async () => "Loss of the accused"), "loss of the acknowledgement");
 });
+
+test("all report exports identify the saved version and where to find the current copy", async () => {
+  const {reportVersionRows} = await import("../public/report-version.mjs");
+  const out = {
+    interim:{registration_number:"0113"},
+    report:{report_number:"RAP-2026-AAAABBBB",generated_at:"2026-12-10T11:00:00Z"},
+    document_control:{reference:"RAP-2026-AAAABBBB",issued_at:"2026-12-10T11:00:00Z",previous_reference:"RAP-2026-CCCCDDDD"},
+  };
+  const rows = new Map(reportVersionRows(out));
+  assert.equal(rows.get("Référence de version"),"RAP-2026-AAAABBBB");
+  assert.equal(rows.get("Date d’émission"),"2026-12-10");
+  assert.equal(rows.get("Immatriculation PA"),"0113");
+  const {readInterimDetails} = await import("../public/report-interim.mjs");
+  const saved = readInterimDetails({registrationNumber:" 0113 ",auditedFrom:"2026-11-01",auditedUntil:"2026-12-08"});
+  assert.equal(saved.registration_number,"0113");
+  assert.equal(saved.audited_period,"[2026-11-01,2026-12-08]");
+  assert.equal(rows.get("Version précédemment enregistrée"),"RAP-2026-CCCCDDDD");
+  assert.match(rows.get("Dernière version enregistrée"), /Versions enregistrées/);
+  const {clientReportHtml} = await import("../public/report-client.mjs");
+  const {auditReportHtml,technicalDossierHtml} = await import("../public/audit-report.mjs");
+  for (const render of [clientReportHtml,auditReportHtml,technicalDossierHtml]) {
+    const result = render(out);
+    assert.match(result,/RAP-2026-CCCCDDDD/);
+    assert.match(result,/Versions enregistrées/);
+  }
+  assert(!new Map(reportVersionRows({report:out.report})).has("Version précédemment enregistrée"));
+});

@@ -22,6 +22,14 @@ const englishTerms = [
 
 const englishLabels = new Map([
   ["Rapport intermédiaire d’audit de conformité réglementaire", "Interim Regulatory Compliance Audit Report"],
+  ["Référence de version", "Version reference"],
+  ["Immatriculation PA", "Approved platform registration number"],
+  ["Date d’émission", "Issue date"],
+  ["Version précédemment enregistrée", "Previously saved version"],
+  ["Statut de cet export", "Status of this export"],
+  ["Version de travail à valider", "Working copy for auditor approval"],
+  ["Dernière version enregistrée", "Latest saved version"],
+  ["Dans DIAM, ouvrir la mission puis Éditer le rapport → Versions enregistrées.", "In DIAM, open the audit mission, then Edit report → Saved versions."],
   ["Sommaire", "Contents"],
   ["Période couverte par les preuves", "Evidence coverage period"],
   ["Méthodologie et représentativité", "Methodology and representativeness"],
