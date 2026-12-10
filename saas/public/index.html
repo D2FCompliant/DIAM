@@ -14,7 +14,7 @@
         <img class="diamProductIcon" src="./images/diam-icon.png" width="60" height="60" alt="DIAM" />
         <div><p class="companySignature">D2F COMPLIANT DOO</p><h1>DIAM</h1><p class="productPurpose">Conduite d’audit · Preuves · Rapports</p></div>
       </div>
-      <div class="missionContext" id="missionContext"><span>Mission active</span><strong id="activeMissionLabel">Aucune mission ouverte</strong><button id="changeActiveMission" class="contextLink" type="button">Choisir un audit <span aria-hidden="true">↗</span></button> <button id="editMissionContext" class="contextLink" type="button" hidden>Fiche mission</button></div>
+      <div class="missionContext" id="missionContext"><span>Mission active</span><strong id="activeMissionLabel">Aucune mission ouverte</strong><button id="changeActiveMission" class="contextLink" type="button">Choisir un audit <span aria-hidden="true">↗</span></button> <button id="editMissionContext" class="contextLink" type="button" hidden>Fiche mission</button> <button id="addMissionLot" class="contextLink" type="button" hidden>Ajouter des pièces à cet audit</button></div>
       <div class="sessionActions">
         <details class="technicalInfo" data-dismiss-on-outside><summary>À propos</summary><div class="technicalPopover"><div class="modePill" id="runtimeMode">Connexion API…</div><div class="baseline" id="baseline">Chargement du référentiel...</div><div class="versionStack" id="versionStack">Version DIAM : chargement...</div></div></details>
         <button id="logoutButton" class="ghostButton" type="button" hidden>Se déconnecter</button>
@@ -495,7 +495,7 @@
         </div>
         <p>Dépose ici soit des documents propres à la mission ouverte, soit des sources transverses. Les types Qualité, Technique, Sécurité, Dossier DGFiP, Export D2F et Autre sont rattachés à l’audit sélectionné. Les référentiels, textes, CR DGFiP/AIFE et notes D2F sont globaux et applicables à toutes les missions.</p>
         <div class="documentDropZone">
-          <h3>Ajouter le dossier client</h3><p>Dépose les fichiers ou un ZIP : les archives imbriquées sont ouvertes, les originaux et chemins sont conservés. Clique « Déposer puis analyser » pour préparer les contrôles. Les images et pages sans texte restent signalées comme à examiner visuellement.</p>
+          <h3>Ajouter des pièces</h3><p>Choisis des fichiers ou un ZIP. DIAM conserve le ZIP, extrait ses pièces et repère les fichiers déjà présents par leur empreinte. Après le dépôt, rattache les pièces utiles depuis chaque contrôle.</p>
           <p class="documentHint">Pour compléter un audit existant : ouvre d’abord la mission, sélectionne un type non transverse, puis dépose le fichier. Pour une source commune à tous les audits : choisis Nouveau référentiel, Nouveau texte, CR réunion ou Note D2F.</p>
           <div class="quickActions" aria-label="Types de dépôt rapides">
             <button class="secondary" data-doc-type="DGFiP_APPLICATION_ACCEPTED" type="button">Dossier DGFiP accepté</button>
@@ -523,7 +523,7 @@
             </label>
             <label>Document(s) à déposer <input id="auditDocumentFile" type="file" multiple accept=".zip,.gz,.pdf,.doc,.docx,.txt,.md,.csv,.json,.xml,.log,.xlsx,.xls,.png,.jpg,.jpeg" /></label>
             <div class="row">
-              <button id="uploadAuditDocument">Déposer dans la mission</button>
+              <button id="uploadAuditDocument">Ajouter les pièces</button>
               <button id="uploadAndAnalyzeDocument">Déposer puis analyser</button>
               <button id="analyzeAuditDocument" class="secondary">Analyser le document sélectionné</button>
             </div>

@@ -26,11 +26,11 @@ const JSON_HEADERS = {
 
 const APP_RELEASE = {
   name: "DIAM SaaS",
-  version: "1.19.1",
-  release: "Portail client sécurisé",
+  version: "1.20.0",
+  release: "Ajout de pièces en cours d’audit",
   schemaVersion: "202611100001_normative_rubric_model",
   channel: "main",
-  releasedAt: "2026-12-09",
+  releasedAt: "2026-12-10",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante",
   lastChange: "Invitation révocable pour consulter le PDF publié, répondre aux écarts et déposer des preuves"
 };
@@ -2344,8 +2344,11 @@ async function handleApi(request, env) {
     const existingQuery = documentScope === "GLOBAL"
       ? `?tenant_id=eq.${tenant.id}&document_scope=eq.GLOBAL&sha256=eq.${hash}`
       : `?tenant_id=eq.${tenant.id}&mission_id=eq.${missionId}&sha256=eq.${hash}`;
+    const preserveExisting = documentScope === "MISSION" && form.get("preserve_existing") === "true";
+    const alreadyInMission = document => json({ ...document, duplicate: true, message: "Document déjà présent dans cette mission." });
     const existing = (await db.select("diam_documents", existingQuery))[0];
     if (existing) {
+      if (preserveExisting) return alreadyInMission(existing);
       const updated = await db.patch("diam_documents", `?id=eq.${existing.id}&tenant_id=eq.${tenant.id}`, {
         document_type: documentType || existing.document_type,
         document_scope: documentScope,
@@ -2353,9 +2356,16 @@ async function handleApi(request, env) {
       });
       return json({ ...(updated || existing), duplicate: true, message: documentScope === "GLOBAL" ? "Document déjà présent dans la bibliothèque transverse." : "Document déjà présent dans cette mission : il a été sélectionné pour analyse." }, 200);
     }
-    const storagePath = `${tenant.id}/${documentScope.toLowerCase()}/${missionId || "global"}/${storageObjectName(file.name)}`;
-    await db.uploadToBucket("diam-documents", storagePath, bytes, file.type || "application/octet-stream");
-    const document = await db.insert("diam_documents", {
+    const objectName = preserveExisting ? hash : storageObjectName(file.name);
+    const storagePath = `${tenant.id}/${documentScope.toLowerCase()}/${missionId || "global"}/${objectName}`;
+    try {
+      await db.uploadToBucket("diam-documents", storagePath, bytes, file.type || "application/octet-stream");
+    } catch (error) {
+      if (!preserveExisting) throw error;
+      const stored = await db.downloadFromBucket("diam-documents", storagePath).catch(() => null);
+      if (!stored || await sha256(stored) !== hash) throw error;
+    }
+    const documentFields = {
       tenant_id: tenant.id,
       mission_id: missionId,
       document_scope: documentScope,
@@ -2366,7 +2376,15 @@ async function handleApi(request, env) {
       file_size: file.size,
       sha256: hash,
       uploaded_by: who
-    });
+    };
+    const document = preserveExisting
+      ? await db.insertIfAbsent("diam_documents", documentFields, "tenant_id,mission_id,sha256")
+      : await db.insert("diam_documents", documentFields);
+    if (!document) {
+      const concurrent = (await db.select("diam_documents", existingQuery))[0];
+      if (!concurrent) throw new Error("Le document n’a pas été retrouvé après son dépôt.");
+      return alreadyInMission(concurrent);
+    }
     const archive = await archiveObject(db, env, tenant, {
       object_type: "DOCUMENT",
       object_id: document.id,
