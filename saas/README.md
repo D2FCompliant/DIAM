@@ -115,6 +115,29 @@ droits directs sur les tables de l’installation standard.
 
 ## Publication marketplace D2F Compliant
 
+La fiche [DIAM sur D2F Technology](https://gestion.d2fcompliant.org/marketplace/diam-saas?lang=fr)
+présente l'offre sur devis. L'adresse commerciale prévue est
+`https://diam.d2fcompliant.org`.
+
+### Domaine commercial DIAM — passerelle 1.0.0
+
+Le dossier `gateway/` contient le projet Cloudflare Pages
+`d2f-diam-gateway`. Il transmet la requête originale au Worker `diam`
+via une liaison de service. Le domaine d'origine est donc conservé pour les
+cookies, les contrôles d'origine et les nouveaux liens du portail client.
+
+1. Créer le projet Pages avec `main` comme branche de production, puis lancer
+   `../node_modules/.bin/wrangler pages deploy` depuis `saas/gateway` sous Node 22.
+2. Enregistrer `diam.d2fcompliant.org` comme domaine personnalisé du projet Pages
+   avant d'ajouter le CNAME `diam` vers `d2f-diam-gateway.pages.dev.` chez Gandi.
+3. Une fois le certificat actif, vérifier la page d'accueil, la version sur
+   `/api/health`, le manifeste et le refus d'accès à l'API privée sans session.
+   Publier l'adresse commerciale dans le Marketplace après ces vérifications.
+
+Les anciens liens et les invitations continuent d'ouvrir DIAM sur leur domaine
+d'origine. Une session ouverte sur un domaine demande une nouvelle connexion
+sur l'autre. Aucune migration de données. Suivi DIAM **D2F-20261108-C70A7D**.
+
 DIAM expose une fiche marketplace publique, versionnée et sans secret :
 
 ```text

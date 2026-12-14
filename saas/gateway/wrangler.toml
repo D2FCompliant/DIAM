@@ -1,0 +1,7 @@
+name = "d2f-diam-gateway"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-09-02"
+
+[[services]]
+binding = "DIAM"
+service = "diam"
