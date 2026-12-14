@@ -54,6 +54,20 @@ Pour une base déjà initialisée, exécuter aussi les migrations d'évolution :
 - `supabase/migrations/202609020003_ai_audit_traceability.sql`
 - `supabase/migrations/202609020004_client_reply_portal.sql`
 
+### Sécurité des tables normatives — 1.24.2 (2026-12-14)
+
+Appliquer `202612140001_normative_rls.sql` après le modèle normatif
+`202611100001_normative_rubric_model.sql`. La migration active la RLS sur
+les cinq tables normatives et réserve l’accès au Worker via `service_role`.
+Elle fixe également le chemin de recherche SQL de la fonction d’attestation.
+Les utilisateurs passent par l’API DIAM, qui vérifie le locataire et la
+mission. Chaque nouvelle migration créant une table DIAM dans `public`
+doit aussi y activer la RLS. `npm test` contrôle cette règle.
+
+Support Gestion **D2F-20261108-C70A7D**. La migration ne réécrit aucune
+donnée métier. Si le Worker doit être restauré vers 1.24.1, conserver la RLS
+et les restrictions sur les rôles clients.
+
 ## Configuration Cloudflare
 
 ### Déploiement depuis le dashboard Cloudflare
