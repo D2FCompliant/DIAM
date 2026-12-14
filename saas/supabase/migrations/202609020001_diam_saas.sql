@@ -1,3 +1,5 @@
+begin;
+
 -- DIAM SaaS - Supabase baseline
 -- Separate schema from D2F Enterprise Platform.
 
@@ -293,3 +295,62 @@ on conflict (id) do nothing;
 insert into storage.buckets (id, name, public)
 values ('diam-documents', 'diam-documents', false)
 on conflict (id) do nothing;
+
+-- DIAM tables are accessed by the Worker, with tenant and mission checks applied there.
+alter table public.diam_tenants enable row level security;
+alter table public.diam_clients enable row level security;
+alter table public.diam_missions enable row level security;
+alter table public.diam_questions enable row level security;
+alter table public.diam_answers enable row level security;
+alter table public.diam_evidences enable row level security;
+alter table public.diam_documents enable row level security;
+alter table public.diam_findings enable row level security;
+alter table public.diam_ai_gap_suggestions enable row level security;
+alter table public.diam_finding_evidences enable row level security;
+alter table public.diam_client_replies enable row level security;
+alter table public.diam_non_conformities enable row level security;
+alter table public.diam_actions enable row level security;
+alter table public.diam_reports enable row level security;
+alter table public.diam_archive_events enable row level security;
+alter table public.diam_audit_events enable row level security;
+
+revoke all privileges on table
+  public.diam_tenants,
+  public.diam_clients,
+  public.diam_missions,
+  public.diam_questions,
+  public.diam_answers,
+  public.diam_evidences,
+  public.diam_documents,
+  public.diam_findings,
+  public.diam_ai_gap_suggestions,
+  public.diam_finding_evidences,
+  public.diam_client_replies,
+  public.diam_non_conformities,
+  public.diam_actions,
+  public.diam_reports,
+  public.diam_archive_events,
+  public.diam_audit_events
+from public, anon, authenticated;
+
+grant select, insert, update on table
+  public.diam_tenants,
+  public.diam_clients,
+  public.diam_missions,
+  public.diam_questions,
+  public.diam_answers,
+  public.diam_evidences,
+  public.diam_documents,
+  public.diam_findings,
+  public.diam_ai_gap_suggestions,
+  public.diam_finding_evidences,
+  public.diam_client_replies,
+  public.diam_non_conformities,
+  public.diam_actions,
+  public.diam_reports,
+  public.diam_archive_events,
+  public.diam_audit_events
+to service_role;
+grant delete on table public.diam_missions to service_role;
+
+commit;

@@ -1,3 +1,5 @@
+begin;
+
 -- DIAM SaaS - Versioning and schema traceability
 -- Records the deployed database schema baseline visible from the application.
 
@@ -29,3 +31,16 @@ on conflict (id) do update set
   label = excluded.label,
   notes = excluded.notes,
   applied_at = now();
+
+-- DIAM tables are accessed by the Worker, with tenant and mission checks applied there.
+alter table public.diam_schema_versions enable row level security;
+
+revoke all privileges on table
+  public.diam_schema_versions
+from public, anon, authenticated;
+
+grant select, insert, update on table
+  public.diam_schema_versions
+to service_role;
+
+commit;

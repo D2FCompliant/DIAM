@@ -44,15 +44,23 @@ La logique suit une approche d'assurance de type ISO/ISAE 3000 :
 
 ## Installation Supabase
 
-1. Créer un projet Supabase distinct de D2F Enterprise Platform.
-2. Exécuter `supabase/migrations/202609020001_diam_saas.sql`.
-3. Vérifier la création des buckets privés `diam-documents` et `diam-evidence`.
+1. Créer un projet Supabase dédié à DIAM, distinct de D2F Enterprise Platform.
+2. Appliquer tous les fichiers de `supabase/migrations/` dans l’ordre des
+   préfixes numériques, puis exécuter `supabase/tests/install_security.sql`
+   pour vérifier la RLS, les droits des rôles et la confidentialité des buckets.
+3. Configurer le Worker pour utiliser ce projet dédié et sa clé serveur
+   `SUPABASE_SERVICE_ROLE_KEY`.
 
-Pour une base déjà initialisée, exécuter aussi les migrations d'évolution :
+Chaque migration créant une table DIAM dans `public` active la RLS et retire
+les droits directs de `anon` et `authenticated` avant son commit. Le Worker
+utilise `service_role` après avoir vérifié le locataire et la mission.
+`npm test` vérifie que les migrations futures conservent ces protections.
 
-- `supabase/migrations/202609020002_archive_connector.sql`
-- `supabase/migrations/202609020003_ai_audit_traceability.sql`
-- `supabase/migrations/202609020004_client_reply_portal.sql`
+La migration `202609020009_security_baseline.sql` met à jour la ligne
+`current` par sa clé primaire `id`, conformément à la table de versions.
+Les corrections des migrations historiques s’appliquent aux installations
+neuves. Pour une base existante, appliquer uniquement les migrations
+manquantes, dans l’ordre. Support Gestion **D2F-20261108-C70A7D**.
 
 ### Sécurité des tables normatives — 1.24.2 (2026-12-14)
 
@@ -99,16 +107,9 @@ Le projet Supabase configuré dans `wrangler.toml` est :
 https://wyvdcuhqewvvcqmdhtqt.supabase.co
 ```
 
-Pour un environnement de développement seulement, si les politiques Supabase
-l'autorisent, le Worker accepte aussi :
-
-```bash
-wrangler secret put SUPABASE_PUBLISHABLE_KEY
-```
-
-La clé `SUPABASE_SERVICE_ROLE_KEY` reste le mode recommandé côté Worker, car
-elle reste côté serveur Cloudflare et évite d'exposer les droits d'écriture dans
-le navigateur.
+Pour le développement, utiliser une base DIAM dédiée ou une pile Supabase
+locale et sa clé serveur. Les rôles clients sont volontairement dépourvus de
+droits directs sur les tables de l’installation standard.
 
 `OPENAI_MODEL` peut être omis ; le Worker utilise alors `gpt-5`.
 

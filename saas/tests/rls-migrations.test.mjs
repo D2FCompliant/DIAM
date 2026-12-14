@@ -16,7 +16,7 @@ function protectedTables(sql) {
 }
 
 function createdTables(sql) {
-  return [...sql.matchAll(/\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?"?public"?\s*\.\s*"?(diam_\w+)"?/gi)]
+  return [...sql.matchAll(/\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?"?public"?\s*\.\s*"?(diam_\w+)"?/gi)]
     .map(match => match[1].toLowerCase());
 }
 
@@ -37,12 +37,22 @@ test('the normative security migration protects every normative table and retain
   }
 });
 
-test('each new DIAM table in a public schema migration enables RLS in the same migration', () => {
-  for (const file of readdirSync(directory).filter(name => name.endsWith('.sql') && name >= fixMigration)) {
+test('every DIAM table is protected before the commit of its creation migration', () => {
+  for (const file of readdirSync(directory).filter(name => name.endsWith('.sql'))) {
     const sql = sqlStatements(file);
+    const tables = createdTables(sql);
+    assert.doesNotMatch(sql, /\balter\s+table\s+(?:only\s+)?"?public"?\s*\.\s*"?diam_\w+"?\s+disable\s+row\s+level\s+security\b/i, file);
+    if (!tables.length) continue;
+    assert.match(sql, /^\s*begin;[\s\S]+commit;\s*$/i, file);
     const enabled = new Set(protectedTables(sql));
-    for (const table of createdTables(sql)) {
-      assert.ok(enabled.has(table), `${file}: enable RLS for public.${table} in the creation migration`);
+    const revoked = sql.match(/revoke\s+all\s+privileges\s+on\s+table\s+([^;]+?)\s+from\s+public,\s*anon,\s*authenticated;/i);
+    const server = sql.match(/grant\s+select,\s*insert,\s*update\s+on\s+table\s+([^;]+?)\s+to\s+service_role;/i);
+    for (const table of tables) {
+      assert.ok(enabled.has(table), `${file}: missing RLS for public.${table}`);
+      assert.ok(revoked?.[1].split(',').some(name => name.trim() === `public.${table}`),
+        `${file}: client permissions must be removed for public.${table}`);
+      assert.ok(server?.[1].split(',').some(name => name.trim() === `public.${table}`),
+        `${file}: server permissions must be assigned for public.${table}`);
     }
   }
 });

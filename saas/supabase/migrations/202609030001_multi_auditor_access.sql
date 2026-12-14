@@ -1,3 +1,5 @@
+begin;
+
 -- DIAM SaaS v1.4.0
 -- Gestion multi-auditeur et affectation par mission.
 -- Un collaborateur peut se connecter à DIAM, mais ne voit et ne traite que les missions
@@ -67,3 +69,19 @@ on conflict (id) do update set
   label = excluded.label,
   notes = excluded.notes,
   applied_at = now();
+
+-- DIAM tables are accessed by the Worker, with tenant and mission checks applied there.
+alter table public.diam_users enable row level security;
+alter table public.diam_mission_auditors enable row level security;
+
+revoke all privileges on table
+  public.diam_users,
+  public.diam_mission_auditors
+from public, anon, authenticated;
+
+grant select, insert, update on table
+  public.diam_users,
+  public.diam_mission_auditors
+to service_role;
+
+commit;

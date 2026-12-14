@@ -1,3 +1,5 @@
+begin;
+
 alter table public.diam_evidences
   add column if not exists archive_status text not null default 'PENDING',
   add column if not exists archive_provider text,
@@ -37,3 +39,16 @@ create table if not exists public.diam_archive_events (
 
 create index if not exists idx_diam_archive_events_object
   on public.diam_archive_events(object_type, object_id);
+
+-- DIAM tables are accessed by the Worker, with tenant and mission checks applied there.
+alter table public.diam_archive_events enable row level security;
+
+revoke all privileges on table
+  public.diam_archive_events
+from public, anon, authenticated;
+
+grant select, insert, update on table
+  public.diam_archive_events
+to service_role;
+
+commit;

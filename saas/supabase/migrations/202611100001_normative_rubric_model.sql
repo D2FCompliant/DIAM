@@ -1,3 +1,5 @@
+begin;
+
 -- DIAM SaaS v1.15.0 — modèle normatif générique et migration non destructive.
 -- Les contrôles, réponses, constats, preuves et événements historiques restent inchangés.
 
@@ -195,3 +197,28 @@ on conflict(rubric_id,question_id) do nothing;
 insert into public.diam_schema_versions(id,version,product_version,label,notes)
 values('current','202611100001_normative_rubric_model','1.15.0','Modèle normatif par rubrique, obligations et matrice de couverture','Migration non destructive : les contrôles, réponses, constats, preuves et historiques restent inchangés. Les conclusions de rubrique sont indéterminées jusqu’à décision explicite de l’auditeur.')
 on conflict(id) do update set version=excluded.version,product_version=excluded.product_version,label=excluded.label,notes=excluded.notes,applied_at=now();
+
+-- DIAM tables are accessed by the Worker, with tenant and mission checks applied there.
+alter table public.diam_audit_rubrics enable row level security;
+alter table public.diam_rubric_obligations enable row level security;
+alter table public.diam_rubric_attestations enable row level security;
+alter table public.diam_rubric_evidence_coverage enable row level security;
+alter table public.diam_obligation_relations enable row level security;
+
+revoke all privileges on table
+  public.diam_audit_rubrics,
+  public.diam_rubric_obligations,
+  public.diam_rubric_attestations,
+  public.diam_rubric_evidence_coverage,
+  public.diam_obligation_relations
+from public, anon, authenticated;
+
+grant select, insert, update on table
+  public.diam_audit_rubrics,
+  public.diam_rubric_obligations,
+  public.diam_rubric_attestations,
+  public.diam_rubric_evidence_coverage,
+  public.diam_obligation_relations
+to service_role;
+
+commit;
