@@ -147,9 +147,9 @@ test("production cockpit keeps global chrome fixed and scrolls inside work windo
     fs.readFile(new URL("../package.json", import.meta.url), "utf8")
   ]);
   const pkg = JSON.parse(pkgRaw);
-  assert.equal(pkg.version, "1.24.2");
-  assert.match(app, /version: "1\.24\.2"/);
-  assert.match(worker, /version: "1\.24\.2"/);
+  assert.equal(pkg.version, "1.25.0");
+  assert.match(app, /version: "1\.25\.0"/);
+  assert.match(worker, /version: "1\.25\.0"/);
   assert.match(app, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   assert.match(worker, /patch=correction, minor=évolution fonctionnelle compatible, major=rupture/);
   const nav = html.match(/<nav class="tabs auditNavigation"[\s\S]*?<\/nav>/)[0];
@@ -160,7 +160,7 @@ test("production cockpit keeps global chrome fixed and scrolls inside work windo
   assert.match(nav, /Éditer le rapport/);
   assert.match(html, /Ajouter documents à la mission ouverte/);
   assert.match(html, /Collaborateurs auditeurs et accès par mission/);
-  assert.match(html, /Audit personnalisé \/ référentiel libre/);
+  assert.match(html, /Audit avec mon référentiel/);
   assert.match(html, /dashboardHero/);
   assert.match(html, /dashboardMission/);
   assert.match(html, /dashboardFacts/);
@@ -193,7 +193,7 @@ test("audit scoping is multilingual and dynamically frames applicability", async
   assert.match(app, /applicabilityBadge/);
   assert.match(app, /Rapport DGFiP<\/span><strong>Français obligatoire/);
   assert.match(html, /Langue de conduite \/ réponses client/);
-  assert.match(html, /Nouveau programme libre/);
+  assert.match(html, /Utiliser un référentiel pour un audit/);
 });
 
 test("version banner always exposes a usable build reference", async () => {
@@ -228,7 +228,7 @@ test("worker exposes a public D2F marketplace manifest without secrets", async (
   assert.match(readme, /Publication marketplace D2F Compliant/);
   assert.match(readme, /\.well-known\/d2f-marketplace-app\.json/);
   assert.equal(manifest.id, "d2f-diam-saas");
-  assert.equal(manifest.version, "1.24.2");
+  assert.equal(manifest.version, "1.25.0");
   assert.equal(manifest.security.secretsExposed, false);
   assert.equal(manifest.security.missionScopedAuditorAccess, true);
   assert.match(manifest.endpoints.apiManifest, /\/api\/marketplace\/app$/);
@@ -276,7 +276,7 @@ test("custom audit missions are explicit and generate their own audit chain", as
   assert.match(html, /Nom du type d’audit personnalisé/);
   assert.match(html, /Référentiels attachés/);
   assert.match(html, /Contrôles à générer/);
-  assert.match(html, /SAE \/ CFN \/ GED \/ CDC \/ autre/);
+  assert.match(html, /Choisir les contrôles de la mission/);
   assert.match(html, /Préparer type d’audit personnalisé/);
   assert.doesNotMatch(html, /Préparer mission CDC/);
   assert.match(app, /custom_controls_text: \$\("customControlsText"\)\.value/);

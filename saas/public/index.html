@@ -97,6 +97,11 @@
       <section class="card wide" data-panel="mission_form" hidden>
         <h2>Fiche mission / client</h2>
         <p class="muted">Crée une mission ou mets à jour la mission ouverte. Le programme d’audit pilote le questionnaire, les preuves attendues et le rapport.</p>
+        <div id="ownReferenceEntry" class="integrationBox adminOnly" hidden>
+          <h3>Utiliser le référentiel de votre cabinet</h3>
+          <p>Importez votre document ou choisissez une édition déjà validée. DIAM vous propose les contrôles à relire avant de créer le questionnaire.</p>
+          <button type="button" id="startOwnReference" class="secondary">Utiliser mon référentiel</button>
+        </div>
         <div class="formActions">
           <button id="createMission">Créer mission + questionnaire</button>
           <button id="updateMissionProfile" class="secondary">Enregistrer les modifications manuelles</button>
@@ -115,7 +120,7 @@
             <select id="auditProgram">
               <option value="PA_DGFIP">PA / DGFiP + PDP Integrity</option>
               <option value="SC_RLFC">SC / Solution Compatible RLF-C</option>
-              <option value="CUSTOM_CDC">Audit personnalisé / référentiel libre</option>
+              <option value="CUSTOM_CDC">Audit avec mon référentiel</option>
             </select>
           </label>
           <label>Nom du type d’audit personnalisé <input id="customAuditTypeName" placeholder="Ex. audit SAE, audit CFN, audit GED, CDC éditeur, audit interne..." /></label>
@@ -170,55 +175,62 @@
       </section>
 
       <section class="card wide" data-panel="admin" hidden>
-        <details><summary>Profils de pratiques des organismes</summary><div id="auditMethods"></div></details>
-        <div class="sectionHeader">
-          <div>
-            <p class="eyebrow dark">Administration</p>
-            <h2>Référentiels et types d’audit</h2>
-          </div>
+        <h2>Utiliser un référentiel pour un audit</h2>
+        <div class="quickActions">
+          <button type="button" id="goToReferenceImport">Importer un référentiel</button>
+          <button type="button" id="chooseValidatedReference" class="secondary">Choisir une édition validée</button>
         </div>
-        <p class="muted">PA et SC sont des programmes socle. Pour un audit ISO, SAE, CFN, GED, CDC ou autre, charge la source, identifie sa version puis prépare un programme dédié. Un référentiel disponible en bibliothèque ne devient pas automatiquement applicable à toutes les missions.</p>
         <div class="integrationBox referenceAdministration">
-          <h3>1. Charger et identifier les référentiels</h3>
-          <p>Conserve le titre et la terminologie de la source. La validation ci-dessous est une décision de l’administrateur, pas une conclusion de l’IA.</p>
+          <h3>1. Identifier l’édition du référentiel</h3>
+          <p>Renseignez l’édition que vos auditeurs doivent utiliser et son périmètre.</p>
           <label>Document existant<select id="referenceExisting"><option value="">Nouveau fichier à charger</option></select></label>
           <div class="grid"><label>Fichier source<input type="file" id="referenceFile" accept=".pdf,.docx,.txt,.md,.xml,.json,.csv"></label>
           <label>Programme<select id="reference-program"><option value="PA_DGFIP">PA / DGFiP</option><option value="SC_RLFC">SC / Solution Compatible</option><option value="CUSTOM_CDC">Autre / ISO / programme personnalisé</option></select></label>
           <label>Titre exact<input id="reference-title" placeholder="Titre figurant sur le document"></label><label>Version / édition<input id="reference-edition" placeholder="Version et date indiquées par l’émetteur"></label>
           <label>Origine officielle / émetteur<input id="reference-origin" placeholder="Organisme et lien ou référence de publication"></label><label>Périmètre d’utilisation<textarea id="reference-scope" placeholder="Type d’audit, activités et exclusions à vérifier"></textarea></label>
           <label>État de la revue<select id="reference-state"><option value="DRAFT">À vérifier</option><option value="VALIDATED">Validé par l’administrateur</option><option value="RETIRED">Retiré pour les nouveaux audits</option></select></label></div>
-          <button id="saveReference" type="button">Enregistrer le référentiel</button><button id="reloadReferences" class="secondary" type="button">Actualiser la bibliothèque</button><p id="referenceStatus" class="status" role="status"></p><div id="referenceList" class="tableWrap"></div>
+          <div class="quickActions">
+            <button id="useImportedReference" type="button">Valider l’édition et proposer les contrôles</button>
+            <button id="saveReference" class="secondary" type="button">Enregistrer dans la bibliothèque</button>
+          </div>
+          <p id="referenceStatus" class="status" role="status"></p>
+          <details><summary>Éditions de la bibliothèque</summary>
+            <button id="reloadReferences" class="secondary" type="button">Actualiser la bibliothèque</button>
+            <div id="referenceList" class="tableWrap"></div>
+          </details>
           <p>Une nouvelle édition est un nouveau fichier. Les versions utilisées dans les audits précédents restent conservées.</p>
         </div>
-        <div class="twoCols">
-          <div class="integrationBox programBuilderPanel">
-            <h3>Nouveau programme libre — ISO / SAE / CFN / GED / CDC / autre</h3>
+        <div>
+          <div id="programBuilderPanel" class="integrationBox programBuilderPanel">
+            <h3 tabindex="-1" id="programBuilderTitle">2. Choisir les contrôles de la mission</h3>
             <label>Nom du type d’audit <input id="adminAuditTypeName" placeholder="Ex. Audit SAE Stratow, audit CFN, audit GED, audit conformité interne..." /></label>
-            <h4>2. Sélectionner les sources et leurs exigences</h4>
-            <button id="programReload" type="button" class="secondary">Afficher les référentiels validés</button>
+            <button id="programReload" type="button" class="secondary">Actualiser les éditions validées</button>
             <p id="programStatus" class="status" role="status"></p><div id="programSources"></div>
-            <button id="programExtract" type="button">Lire les clauses des référentiels</button>
-            <p>Les clauses sont regroupées selon leur numérotation. Choisis le niveau de contrôle adapté au référentiel ; les listes et notes restent rattachées au texte. Vérifie les limites de lecture signalées.</p>
-            <label>Niveau des contrôles<select id="programDepth"><option value="0">Charger les sources pour détecter les niveaux</option></select></label><div id="programSourceLevels"></div><button id="programSelectVisible" type="button" class="secondary">Sélectionner tous les contrôles affichés</button><button id="programClearSelection" type="button" class="secondary">Effacer la sélection</button><label>Rechercher un numéro ou un texte<input id="programSearch" placeholder="Mot ou expression exacte"></label><p id="programSelection" role="status"></p>
+            <button id="programExtract" type="button">Proposer les contrôles des éditions choisies</button>
+            <div id="programReview" hidden>
+            <p>Relisez les clauses et cochez celles à auditer. Ouvrez une clause pour consulter son texte source.</p>
+            <details>
+              <summary>Ajuster le niveau des clauses</summary>
+              <label>Niveau des contrôles<select id="programDepth"><option value="0">Charger les sources pour détecter les niveaux</option></select></label>
+              <div id="programSourceLevels"></div>
+            </details>
+            <label>Rechercher une clause <input id="programSearch" placeholder="Numéro ou mots du texte"></label>
+            <div class="quickActions">
+              <button id="programSelectVisible" type="button" class="secondary">Cocher les résultats affichés</button>
+              <button id="programClearSelection" type="button" class="secondary">Effacer la sélection</button>
+            </div>
+            <p id="programSelection" role="status"></p>
             <div id="programCandidates" style="max-height:440px;overflow:auto"></div>
-            <button id="programUse" type="button">Préparer l’audit avec les contrôles sélectionnés</button><p id="programUseStatus" class="status" role="alert" aria-live="assertive"></p>
-            <h4>Ou saisir manuellement le programme</h4>
+            <button id="programUse" type="button">Continuer avec les contrôles sélectionnés</button><p id="programUseStatus" class="status" role="alert" aria-live="assertive"></p>
+            </div>
+            <details><summary>Saisir les contrôles manuellement</summary>
             <label>Référentiels / sources à rattacher <textarea id="adminAuditReferentials" placeholder="Un référentiel ou document source par ligne : nom, version, date, origine."></textarea></label>
             <label>Contrôles initiaux à générer <textarea id="adminAuditControls" placeholder="Une ligne par contrôle : critère, objectif ou exigence à auditer."></textarea></label>
             <div class="row">
               <button id="adminPrepareCustomAudit" type="button">Préparer type d’audit personnalisé</button>
               <button id="adminOpenGlobalLibrary" class="secondary" type="button">Charger référentiel / CR</button>
             </div>
-          </div>
-          <div class="integrationBox">
-            <h3>Règles DIAM</h3>
-            <ul>
-              <li>Audit PA : chaîne DGFiP/PDP Integrity, cadrée par dossier accepté DGFiP.</li>
-              <li>Audit SC : chaîne RLF-C:SC, adaptée au périmètre éditeur/solution compatible.</li>
-              <li>Audit personnalisé : chaîne générée depuis les contrôles saisis et les référentiels chargés.</li>
-              <li>Conduite FR/EN possible ; rapport DGFiP toujours en français.</li>
-              <li>Analyse assistée D2F : l’IA propose, l’auditeur décide et justifie.</li>
-            </ul>
+            </details>
           </div>
           <div class="integrationBox adminLibraryHint">
             <h3>Bibliothèque transverse</h3>
@@ -284,6 +296,7 @@
           </div>
         </div>
         <p class="status" id="adminStatus"></p>
+        <details><summary>Profils de pratiques des organismes</summary><div id="auditMethods"></div></details>
       </section>
 
       <section class="card dashboardMission" data-panel="dashboard">
@@ -491,19 +504,35 @@
       </section>
 
       <section class="card wide" data-panel="dossier" hidden>
-        <h2>Préparation d’audit — analyser le dossier et renseigner les contrôles</h2>
-        <p>Ouvre la mission existante, dépose ses pièces dans Dossier documentaire, puis sélectionne les documents client et les référentiels à croiser. Pour un audit PA, prépare successivement le socle, les cycles de vie et la cybersécurité. Les référentiels doivent être identifiés et validés dans Administration.</p>
-        <p>La préparation documentaire produit des propositions à revoir au regard des sources et du périmètre. Seul le mode IA facultatif transmet les fichiers au service configuré. Maximum 100 documents en préparation documentaire (20 en approfondissement assisté) et 45 Mo par lot ; 3 000 pages par document et 10 millions de caractères extraits par lot. Les propositions restent distinctes des décisions de l’auditeur.</p>
-        <button id="reloadDossier" type="button">Actualiser les documents</button>
-        <button id="dossierSelectMission" type="button">Sélectionner le dossier et les référentiels de cette mission</button><div id="dossierDocuments"></div>
-        <label>Volet <select id="dossierPhase"><option value="CORE">Socle du programme d’audit</option><option value="LIFECYCLE">Cycles de vie</option><option value="CYBER">Cybersécurité</option></select></label>
-        <label>Mode de préparation<select id="dossierMode"><option value="DOCUMENTARY">Analyse documentaire</option><option value="AI">Approfondissement IA facultatif — service configuré</option></select></label>
-        <button id="startDossier" type="button">Préparer ce volet</button>
-        <button id="retryDossier" type="button" hidden>Relancer l’analyse échouée</button>
-        <p id="dossierStatus" role="status"></p>
-        <label>Historique <select id="dossierHistory"></select></label>
-        <button id="pollDossier" type="button">Actualiser le résultat</button>
-        <button id="exportDossier" type="button">Exporter le programme et ses sources</button>
+        <h2>Préparer les contrôles à partir des pièces</h2>
+        <p>DIAM repère les passages utiles et propose des tests et des pièces à demander. L’auditeur valide les propositions depuis chaque contrôle.</p>
+        <div class="dossierActions">
+          <label>Volet à préparer <select id="dossierPhase"><option value="CORE">Contrôles du programme</option><option value="LIFECYCLE">Cycles de vie</option><option value="CYBER">Cybersécurité</option></select></label>
+          <button id="startDossier" type="button" disabled>Préparer les contrôles</button>
+        </div>
+        <p id="dossierStatus" class="status" role="status"></p>
+        <details id="dossierSources">
+          <summary id="dossierSelectionSummary">Pièces et référentiels</summary>
+          <div class="quickActions">
+            <button id="reloadDossier" type="button" class="secondary">Actualiser la liste</button>
+            <button id="dossierSelectMission" type="button" class="secondary">Rétablir la sélection de la mission</button>
+          </div>
+          <div id="dossierDocuments"></div>
+        </details>
+        <details class="dossierOptions">
+          <summary>Options de préparation</summary>
+          <label>Mode <select id="dossierMode"><option value="DOCUMENTARY">Analyse documentaire</option><option value="AI">Approfondissement IA</option></select></label>
+          <p>Le mode IA transmet les pièces sélectionnées au service configuré. Limites par lot : 45 Mo, jusqu’à 100 pièces en analyse documentaire ou 20 en mode IA.</p>
+        </details>
+        <details id="dossierHistoryPanel" hidden>
+          <summary>Préparations enregistrées</summary>
+          <label>Préparation <select id="dossierHistory"></select></label>
+          <div class="quickActions">
+            <button id="pollDossier" class="secondary" type="button">Actualiser le résultat</button>
+            <button id="retryDossier" class="secondary" type="button" hidden>Relancer l’analyse échouée</button>
+            <button id="exportDossier" class="secondary" type="button">Exporter le programme et ses sources</button>
+          </div>
+        </details>
         <div id="dossierResults"></div>
       </section>
 

@@ -648,6 +648,12 @@ body.technologyTheme{--ink:#102536;--muted:#617486;--line:#d4e0e8;--brand:#0869d
 .guideMissionPicker { display: flex; align-items: end; gap: 12px; padding: 16px 0; }
 .guideMissionPicker label { flex: 1; min-width: 0; margin: 0; }
 .guideMissionPicker button { min-height: 42px; }
+.dossierActions { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin:16px 0 4px; }
+.dossierActions label { margin:0; min-width: min(18rem, 100%); }
+[data-panel="dossier"] > details { margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:10px; }
+[data-panel="dossier"] > details > summary { cursor:pointer; font-weight:700; }
+#dossierDocuments { max-height:24rem; overflow:auto; }
+#programBuilderTitle { scroll-margin-top:12px; }
 .dossierDocument{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:16px;align-items:center;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}.dossierDocument label{display:flex;gap:12px;align-items:center;margin:0}.dossierDocument input[type=checkbox]{width:auto;flex:0 0 auto}.dossierDocument span{overflow-wrap:anywhere}
 @media (max-width: 850px) {
   .guideMissionPicker { flex-wrap: wrap; }

@@ -52,7 +52,7 @@ function statement(text) {
   };
 }
 
-function position(text) {
+export function textPosition(text) {
   const starts = [0];
   for (const match of text.matchAll(/\r\n|[\r\n]/g)) starts.push(match.index + match[0].length);
   return offset => {
@@ -116,7 +116,7 @@ export function locateGapEvidence(observation, proof, extraction) {
 
   const best = new Map();
   for (const page of extraction.pages) {
-    const at = position(page.text);
+    const at = textPosition(page.text);
     for (const hit of passages(page.text, kind === 'text')) {
       const candidate = statement(hit.excerpt);
       if (!candidate.factual) continue;

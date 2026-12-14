@@ -76,6 +76,22 @@ Support Gestion **D2F-20261108-C70A7D**. La migration ne réécrit aucune
 donnée métier. Si le Worker doit être restauré vers 1.24.1, conserver la RLS
 et les restrictions sur les rôles clients.
 
+### 1.25.0 — Référentiels de cabinet et préparation documentaire (2026-12-14)
+
+Depuis « Créer un audit », choisissez « Utiliser mon référentiel ». L’administrateur
+peut valider une nouvelle édition ou choisir une édition déjà validée. DIAM
+repère les clauses du PDF, du Word ou du texte importé et propose des questions.
+Relisez et cochez les contrôles souhaités, puis complétez le client. La mission
+conserve les références, l’édition et l’empreinte des sources utilisées.
+
+La préparation documentaire démarre avec les pièces de la mission et les
+référentiels validés rattachés. Les journaux texte longs restent soumis au
+plafond global de 10 millions de caractères. Les citations indiquent leur
+ligne d’origine. Un fichier invalide est nommé pour permettre d’ajuster le lot.
+
+Support Gestion **D2F-20261108-C70A7D**. Aucune migration pour cette version.
+La bibliothèque reste rattachée à l’espace de l’installation DIAM.
+
 ## Configuration Cloudflare
 
 ### Déploiement depuis le dashboard Cloudflare

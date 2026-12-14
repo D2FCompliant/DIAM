@@ -93,10 +93,10 @@ const DEMO_BASELINE = {
 
 let appRelease = {
   name: "DIAM SaaS",
-  version: "1.24.2",
-  release: "Restitution et consolidation des audits PA",
+  version: "1.25.0",
+  release: "Référentiels de cabinet et préparation documentaire",
   schemaVersion: "202612140001_normative_rls",
-  buildCommit: "local-v1.24.2",
+  buildCommit: "local-v1.25.0",
   versioningPolicy: "ISO 9001 / SemVer DIAM : patch=correction, minor=évolution fonctionnelle compatible, major=rupture ou refonte structurante"
 };
 
@@ -362,15 +362,23 @@ function bindEvents() {
   };
   $("revokeClientPublication").onclick = () => run(()=>saveClientPublication(true),"clientPublicationStatus");
 
-  bindReferenceLibrary({api,run,showTab});
-  bindProgramBuilder({api,run,onPrepare:prepareCustomDefinition});
+  let resumeMissionDraft=false;
+  const programBuilder=bindProgramBuilder({api,run,onPrepare:definition=>prepareCustomDefinition(definition,{
+    preserveDraft:resumeMissionDraft&&!state.missionId
+  })});
+  const referenceLibrary=bindReferenceLibrary({api,run,showTab,onAdmin:()=>{resumeMissionDraft=false;},
+    onUse:id=>run(()=>programBuilder.open(id),'programStatus')});
+  $("startOwnReference").onclick=()=>{
+    resumeMissionDraft=!state.missionId;
+    return run(referenceLibrary.open,'referenceStatus');
+  };
   auditPreparation=bindAuditPreparation({api,getMission:()=>state.missionId,getClient:()=>({portal:state.clientPortal,token:state.clientToken}),showTab,run,onIdentity:plan=>{state.auditIdentity={lead_auditor:plan.letter.lead_auditor,default_auditor:plan.default_auditor};}});
   auditGuide=bindGuide({getMission:currentMission,getMissions:()=>state.missions,openMission,showTab,run});
   document.querySelector('[data-tab="guide"]').onclick = () => auditGuide.open();
   document.querySelector('[data-tab="detail"]').onclick = () => openConduct();
   $("changeActiveMission").onclick=()=>run(()=>auditGuide.open(),"guideStatus");
   controlDocumentsWorkspace=bindControlDocuments({api,getMission:()=>state.missionId,getSelected:()=>state.selected,getAnalysis:()=>$('auditorAnalysis').value,setAnalysis:v=>{$('auditorAnalysis').value=v;clearControlGapProposal();},getFinding:()=>$('findingSummary').value,setFinding:(summary,recommendation)=>{$('findingSummary').value=summary;$('recommendation').value=recommendation;},act:controlAction,refresh:async()=>{await loadChain();clearControlGapProposal();}});
-  dossierWorkspace=bindDossier({api,getControl:id=>state.chain.find(q=>q.question_id===id),controlLabel,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
+  dossierWorkspace=bindDossier({api,getControl:id=>state.chain.find(q=>q.question_id===id),controlLabel,getReferenceIds:()=>new Set(state.chain.flatMap(q=>(q.source||'').match(/[a-f0-9]{8}-[a-f0-9-]{27}/gi)||[])),getMission:()=>state.missionId,getProgram:()=>auditProgramFromMission(currentMission()||{}).id,run,showTab,openControl:(item,job)=>{const index=state.chain.findIndex(q=>q.question_id===item.question_id);if(index>=0){selectQuestion(index);if(state.selected?.question_id===item.question_id)controlDocumentsWorkspace.open(state.selected,job).catch(e=>setStatus(e.message,'error'));}}});
   const openAuditControl = async (reference, focus = "counterAudit") => {
     const epoch = missionEpoch;
     await loadChain();
@@ -531,14 +539,16 @@ function prepareCustomAuditFromAdmin() {
   prepareCustomDefinition({name,referentials,controls});
 }
 
-function prepareCustomDefinition({name,referentials,controls,questions=[]}) {
-  if(prepareNewMission({ blank: true })===false)return;
+function prepareCustomDefinition({name,referentials,controls,questions=[]},{preserveDraft=false}={}) {
+  if (preserveDraft ? showTab('mission_form') === false : prepareNewMission({blank:true}) === false) return;
   $("auditProgram").value = "CUSTOM_CDC";
   $("customAuditTypeName").value = name;
   $("customReferentials").value = referentials;
   $("customControlsText").value = controls;
   preparedQuestions=questions;
-  $("missionTitle").value = name;
+  if (!preserveDraft || !$("missionTitle").value.trim() ||
+      Object.values(AUDIT_PROGRAMS).some(program=>program.defaultTitle===$("missionTitle").value)) $("missionTitle").value = name;
+  $("clientName")?.focus();
   applyAuditProgramDefaults();
   setStatus("Programme préparé avec les contrôles sélectionnés. Vérifie le nom proposé, complète le client puis clique “Créer mission + questionnaire”. Les contrôles saisis généreront une chaîne dédiée au référentiel libre.", "success", "createStatus");
 }
@@ -861,7 +871,8 @@ function applyAuditProgramDefaults() {
       : "Ex. émission, réception, e-reporting, marque blanche, Peppol, périmètre pays/filiales...";
   const controlsMessage = program.expectedControls
     ? `Le questionnaire créé contiendra ${program.expectedControls} contrôles.`
-    : "Renseigne le nom du type d’audit, les référentiels attachés et les contrôles à générer avant création.";
+    : "Utilisez un référentiel du cabinet pour préparer le questionnaire, ou saisissez vos contrôles.";
+  $('ownReferenceEntry').hidden = Boolean(state.missionId) && program.id !== 'CUSTOM_CDC';
   const customFields = ["customAuditTypeName", "customReferentials", "customControlsText"];
   for (const id of customFields) {
     const wrapper = $(id)?.closest("label");
