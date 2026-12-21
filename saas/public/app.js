@@ -24,8 +24,8 @@ function renderQualificationState() {
     $(qualificationField).value === JSON.parse(findingBaseline)[qualificationIndex];
 }
 const snapshot=ids=>JSON.stringify(ids.map(id=>document.getElementById(id)?.value||''));
-function controlDirty(){return Boolean(state.selected&&answerBaseline&&(snapshot(answerFields)!==answerBaseline||snapshot(findingFields)!==findingBaseline||$('findingStatus').value!==treatmentBaseline||$('evidenceFile').files?.length));}
-function allowControlLeave(){if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'recorded_reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingAuditor:'auditeur_constat',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='answerStatus'?q.reponse_statut||'NOT_STARTED':id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;renderQualificationState();return true;}
+function controlDirty(){return Boolean(consolidationPanel?.hasUnsaved()||state.selected&&answerBaseline&&(snapshot(answerFields)!==answerBaseline||snapshot(findingFields)!==findingBaseline||$('findingStatus').value!==treatmentBaseline||$('evidenceFile').files?.length));}
+function allowControlLeave(){if(consolidationPanel?.isSaving())return false;if(!controlDirty())return true;if(!confirm('Des saisies de ce contrôle ne sont pas enregistrées. Quitter sans les enregistrer ?'))return false;consolidationPanel?.close();const q=state.selected;for(const [id,key] of Object.entries({answerStatus:'recorded_reponse_statut',clientAnswer:'reponse_client',auditorAnalysis:'analyse_auditeur',findingSummary:'synthese_constat',retainedQualification:'qualification_retenue',recommendation:'recommandation',findingAuditor:'auditeur_constat',findingStatus:'statut_constat'}))$(id).value=q[key]||(id==='answerStatus'?q.reponse_statut||'NOT_STARTED':id==='findingStatus'?'OPEN':'');$('evidenceFile').value='';answerBaseline=snapshot(answerFields);findingBaseline=snapshot(findingFields);treatmentBaseline=$('findingStatus').value;renderQualificationState();return true;}
 function renderControlNavigation(){
  const index=state.chain.findIndex(q=>q.question_id===state.selected?.question_id);
  $('controlPosition').textContent=index<0?'Choisir un contrôle':`Contrôle ${index+1} sur ${state.chain.length}`;
@@ -43,6 +43,7 @@ function renderControlNavigation(){
 async function controlAction(fn){if(controlBusy)return;controlBusy=true;renderControlNavigation();try{await run(fn,'actionStatus');}finally{controlBusy=false;renderControlNavigation();}}
 async function saveAndNextControl() {
   const id = state.selected?.question_id;
+  if (consolidationPanel?.hasUnsaved()) throw Error('Enregistre la proposition de consolidation avant de passer au contrôle suivant.');
   if ($('evidenceFile').files?.length) throw Error('Verse la preuve choisie avant de passer au contrôle suivant.');
   if (snapshot(findingFields) !== findingBaseline && !$('findingSummary').value.trim()) {
     throw Error('Renseigne la synthèse du constat avant de l’enregistrer.');
@@ -1102,6 +1103,7 @@ async function openMission(id) {
   if(!allowControlLeave())return;
   const mission = state.missions.find(m => m.id === id);
   if (!mission) throw new Error("Choisis une mission autorisée à ouvrir.");
+  consolidationPanel?.close();
   const epoch = ++missionEpoch;
   const navigation = navigationEpoch;
   if (state.missionId !== id) $("auditDocumentFile").value = "";
