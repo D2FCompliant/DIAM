@@ -4,18 +4,50 @@ export function bindConsolidation({panel, getControl, api, escape}) {
   const submit = panel.querySelector("button[type=submit]");
   const approve = panel.querySelector("[data-approve]");
   const lots = form.querySelector("[data-lots]");
-  let context;
+  let context, generation = 0, busy = false, dirty = false;
   const fields = ["observation","contradictions","new_findings","recommendation","expected_evidence","closure_criteria","req"];
   const current = () => getControl()?.question_id;
+
+  function lockFields(locked) {
+    for (const field of form.querySelectorAll("textarea, input, select")) field.disabled = locked;
+  }
+  function syncButtons() {
+    const ready = Boolean(context && context.questionId === current() && !busy && panel.open);
+    lockFields(!ready);
+    submit.disabled = !ready || (!dirty && Boolean(context?.proposal));
+    approve.disabled = !ready || dirty || !context?.proposal;
+  }
+  function invalidate() {
+    generation++;
+    context = null;
+    busy = dirty = false;
+    syncButtons();
+  }
+  // A details element can become visible before its asynchronous toggle handler runs.
+  // Never expose editable stale fields during that interval or during a request.
+  syncButtons();
 
   async function load() {
     const control = getControl();
     if (!control) return;
+    const request = ++generation;
     context = null;
-    submit.disabled = approve.disabled = true;
+    busy = true;
+    dirty = false;
+    syncButtons();
+    status.textContent = "Chargement de la revue…";
     const path = `/api/questions/${control.question_id}/consolidation`;
-    const result = await api(path);
-    if (current() !== control.question_id || !panel.open) return;
+    let result;
+    try { result = await api(path); }
+    catch (error) {
+      if (request === generation && current() === control.question_id && panel.open) {
+        busy = false;
+        syncButtons();
+        reportError(error);
+      }
+      return;
+    }
+    if (request !== generation || current() !== control.question_id || !panel.open) return;
     const pending = result.proposal && result.proposal.id !== result.approval?.details.proposal_id;
     const validProposal = pending && result.proposal.details.baseline === result.baseline &&
       result.proposal.details.parent === (result.approval?.id || null);
@@ -35,20 +67,31 @@ export function bindConsolidation({panel, getControl, api, escape}) {
     form.querySelector("[data-suggestions]").hidden = !result.suggestions.length;
     lots.replaceChildren(new Option("Choisir une analyse à comparer",""),
       ...result.suggestions.map((item,index)=>new Option(`${item.date.slice(0,10)} · ${item.phase || "Revue documentaire"}`,String(index))));
-    context = {path, suggestions:result.suggestions, baseline:result.baseline, proofIds:result.proofs.map(proof=>proof.id), proposal:validProposal ? result.proposal.id : null};
-    submit.disabled = false;
-    approve.disabled = !validProposal;
+    context = {questionId:control.question_id,path, suggestions:result.suggestions, baseline:result.baseline, proofIds:result.proofs.map(proof=>proof.id), proposal:validProposal ? result.proposal.id : null};
+    busy = false;
+    syncButtons();
   }
 
   function reportError(error) { status.textContent = error.message; }
 
   panel.addEventListener("toggle", () => {
-    if (panel.open) load().catch(reportError);
-    else context = null;
+    if (!panel.open) {
+      // A collapsed review keeps its draft; closing an in-flight load invalidates it.
+      if (!context) invalidate();
+      else syncButtons();
+      return;
+    }
+    if (context?.questionId === current() && (dirty || busy)) { syncButtons(); return; }
+    load().catch(reportError);
   });
-  form.addEventListener("input", event => { if (event.target !== lots) approve.disabled = true; });
+  form.addEventListener("input", event => {
+    if (!context || busy || event.target === lots) return;
+    dirty = true;
+    syncButtons();
+  });
   lots.addEventListener("change", () => {
-    const candidate = lots.value === "" ? null : context?.suggestions[Number(lots.value)];
+    if (!context || busy) return;
+    const candidate = lots.value === "" ? null : context.suggestions[Number(lots.value)];
     if (!candidate) return;
     for (const name of ["observation","recommendation","expected_evidence","closure_criteria"]) {
       const field = form.elements.namedItem(name);
@@ -56,32 +99,62 @@ export function bindConsolidation({panel, getControl, api, escape}) {
         field.value = [field.value,candidate[name]].filter(Boolean).join("\n\n");
       }
     }
-    approve.disabled = true;
+    dirty = true;
+    syncButtons();
     status.textContent = "Éléments du lot ajoutés à la proposition. Reformule l’analyse et consigne les contradictions avant validation.";
   });
   async function save(body) {
     const request = context;
-    if (!request) return;
-    submit.disabled = approve.disabled = true;
+    if (!request || busy || request.questionId !== current() || !panel.open) return;
+    busy = true;
+    syncButtons();
+    status.textContent = "Enregistrement en cours…";
     try {
-      await api(request.path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
-      if (context === request) await load();
+      const saved = await api(request.path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+      if (context !== request || current() !== request.questionId) return;
+      if (!saved?.id) throw Error("Enregistrement non confirmé. Brouillon conservé : vérifie la revue avant de réessayer.");
+      if (body.intent === "propose") {
+        const actual = saved.details?.analysis;
+        const req = [...new Set(body.req.split(/[,;\n]+/).map(value=>value.trim()).filter(Boolean))];
+        const sameEvidence = actual && Object.keys(actual.evidence || {}).length === Object.keys(body.evidence).length &&
+          Object.entries(body.evidence).every(([key,value])=>actual.evidence?.[key] === value);
+        if (!actual || !fields.filter(name=>name !== "req").every(name=>actual[name] === body[name].trim()) ||
+          JSON.stringify(actual.req_references) !== JSON.stringify(req) || !sameEvidence) {
+          throw Error("Le contenu retourné diffère de la proposition envoyée. Brouillon conservé ; vérifie avant de valider.");
+        }
+        request.proposal = saved.id;
+        status.textContent = "Proposition enregistrée et contenu confirmé. Relis les preuves et la rédaction avant validation.";
+      } else {
+        if (saved.details?.proposal_id !== body.proposal_id) throw Error("Validation non confirmée. Vérifie la revue.");
+        request.proposal = null;
+        status.textContent = `Analyse validée par ${saved.actor} · ${saved.created_at}.`;
+      }
+      dirty = false;
     } catch (error) {
       if (context === request) {
+        if (body.intent === "propose") { dirty = true; request.proposal = null; }
         reportError(error);
-        submit.disabled = false;
+      }
+    } finally {
+      if (context === request) {
+        busy = false;
+        syncButtons();
       }
     }
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!context) return;
+    if (!context || busy || submit.disabled || context.questionId !== current() || !panel.open) return;
     const data = new FormData(form);
     const evidence = Object.fromEntries(context.proofIds.map(id=>[id,data.get(`proof-${id}`)]).filter(([,value])=>value));
     save({intent:"propose",baseline:context.baseline,evidence,...Object.fromEntries(fields.map(name=>[name,data.get(name)]))});
   });
   approve.addEventListener("click", () => {
-    if (context?.proposal) save({intent:"approve",proposal_id:context.proposal});
+    if (!dirty && !busy && context?.proposal) save({intent:"approve",proposal_id:context.proposal});
   });
-  return {close() { context=null; panel.open=false; }};
+  return {
+    hasUnsaved:()=>dirty || busy && Boolean(context),
+    isSaving:()=>busy && Boolean(context),
+    close() { invalidate(); panel.open=false; }
+  };
 }
